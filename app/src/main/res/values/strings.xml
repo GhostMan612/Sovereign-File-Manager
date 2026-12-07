@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sovereign File Manager</string>
+    <string name="search_hint">Filter by name</string>
+    <string name="sort_label">Sort</string>
+    <string name="open_folder_label">Open folder (SAF)</string>
+    <string name="all_files_label">All-files access</string>
+    <string name="permission_banner">
+        Limited access: grant media permission, open a folder, or enable all-files access to browse the whole device.
+    </string>
+    <string name="rename_label">Rename</string>
+    <string name="delete_label">Delete</string>
+    <string name="copy_to_label">Copy to…</string>
+    <string name="move_to_label">Move to…</string>
+    <string name="cancel_label">Cancel</string>
+    <string name="confirm_label">Confirm</string>
+    <string name="new_name_label">New name</string>
+    <string name="delete_confirm">Delete %1$s? This cannot be undone.</string>
+    <string name="empty_folder">Folder is empty</string>
+</resources>

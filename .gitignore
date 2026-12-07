@@ -1,0 +1,29 @@
+# Android / Gradle
+*.iml
+.gradle/
+local.properties
+/build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IntelliJ / Android Studio
+.idea/
+*.iws
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kotlin
+*.kotlin_module
+
+# Signing (never commit keys)
+*.jks
+*.keystore
