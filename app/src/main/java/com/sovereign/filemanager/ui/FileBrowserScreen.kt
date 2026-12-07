@@ -69,7 +69,7 @@ import java.time.format.DateTimeFormatter
  *   the all-files-access Settings screen instead of a blank list.
  * - D1: shows the Pro-trial indicator (free flavor only).
  * - D3: an "AI model folder" button jumps to the shared GGUF store
- *   (`/storage/emulated/0/.Sovereign_GGUFs`) as an ordinary folder,
+ *   (`/storage/emulated/0/Documents/.Sovereign_GGUFs`) as an ordinary folder,
  *   visible without turning on hidden files.
  */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -149,27 +149,29 @@ WO after WO-001 is authorized by this blueprint alone.
 ## 5. Shared GGUF store — relationship, not a feature
 
 Glenn locked the shared GGUF store folder at internal-storage root
-`/storage/emulated/0/.Sovereign_GGUFs` on 6 Dec 2026 across apps
-(**verified** from the StoryWeaver / shared-GGUF work that day; note the
-known flag: SPEC v1 D2 and HuntingDog/MemoirForge shipped
-`Documents/.Sovereign_GGUFs`, a *different* folder — root is canonical per
-Glenn's 6 Dec paste, SPEC D2 needs correcting globally).
+(the `.Sovereign_GGUFs` folder directly under `/storage/emulated/0`) at
+21:14 CST on 6 Dec 2026, then **REVERSED it at 22:13 CST the same day**
+("Stop, keep Documents"). Canonical folder is now
+`/storage/emulated/0/Documents/.Sovereign_GGUFs` (SPEC.md D2, corrected
+after the reversal). **Root is out — do not re-propose it.** Model
+migration for the AI apps is their job, not this app's.
 
 For this app that means exactly one thing in WO-001: `.Sovereign_GGUFs` is
 an ordinary hidden folder the browser can see when hidden files are shown
-(`FileEntry.isHidden` covers it; hidden files are off by default).
+(`FileEntry.isHidden` covers it; hidden files are off by default) — and
+the D3 shortcut below points at the Documents folder, not the root one.
 
 ### D3 — DECIDED 6 Dec 2026: dedicated browse-only entry point
 
 The shared GGUF store gets a shortcut in the browser UI ("AI model
-folder") that jumps to `/storage/emulated/0/.Sovereign_GGUFs` when it
+folder") that jumps to `/storage/emulated/0/Documents/.Sovereign_GGUFs` when it
 exists, visible **without** turning on hidden files. The folder opens as
 an ordinary local folder and stays browsable that way too. **No model
 management**: no listing models specially, no load/delete/verify/download
 — that is the AI apps' job. If the folder does not exist (yet), the
 shortcut shows a plain message saying the AI apps create it on first
 model download. Implemented in `FileBrowserViewModel.openGgufStore()` +
-`FileBrowserScreen`.
+`FileBrowserScreen`. (Re-pointed from root 6 Dec 2026 ~22:13; see §5.)
 
 ## 6. Decisions (Glenn's calls — D1, D3, D4, D5, D6 decided 6 Dec 2026; D2 open)
 
@@ -177,7 +179,7 @@ model download. Implemented in `FileBrowserViewModel.openGgufStore()` +
 |---|----------|-------------------------------|
 | D1 | Free vs premium split | **DECIDED — free + 10-day trial of Pro, paid Pro version, two flavors.** `free` (`com.sovereign.filemanager`) and `pro` (`com.sovereign.filemanager.pro`, `applicationIdSuffix ".pro"`) in `app/build.gradle.kts`, same pattern as HuntingDog. Pure-JVM `TrialClock` (10 days from first-run epoch) with unit tests; a visible, honest "Pro trial — N days left" indicator in the UI. Play Billing / license verification is NOT in scope — a later WO; nothing in this build pretends a purchase was verified. |
 | D2 | Root access | **Open.** No in WO-001; revisit only if a concrete root-only feature is named. |
-| D3 | Shared GGUF store surfacing | **DECIDED — dedicated browse-only entry point.** "AI model folder" shortcut in the browser jumps to `/storage/emulated/0/.Sovereign_GGUFs` when it exists, visible without hidden files on; the folder stays browsable as an ordinary folder too. NO model management (no listing/loading/deleting/verifying/downloading) — that is the AI apps' job. See §5. |
+| D3 | Shared GGUF store surfacing | **DECIDED — dedicated browse-only entry point.** "AI model folder" shortcut in the browser jumps to `/storage/emulated/0/Documents/.Sovereign_GGUFs` when it exists, visible without hidden files on; the folder stays browsable as an ordinary folder too. NO model management (no listing/loading/deleting/verifying/downloading) — that is the AI apps' job. Re-pointed from root 6 Dec 2026 ~22:13 (Glenn reversed the 21:14 root lock); root is out. See §5. |
 | D4 | Target device | **DECIDED — Moto G (2025)**, confirmed 6 Dec 2026 (was assumed). |
 | D5 | `MANAGE_EXTERNAL_STORAGE` + Play | **DECIDED — "make it correct", verified against Google's policy page.** File managers are a permitted use; Play requires the Permissions Declaration Form in Play Console + Google Play approval, a justification for why SAF/MediaStore is not sufficient, and the core functionality documented in the store listing. Code path: Settings intent only, user-initiated, never assumed/requested at runtime; SAF remains the primary lawful path. Side-load/F-Droid first; the Play declaration is owed before any store release. Source: <https://support.google.com/googleplay/android-developer/answer/9956427>. Full wording in §3. |
 | D6 | Package name | **DECIDED — `com.sovereign.filemanager`, kept as scaffolded.** Glenn wrote "Sovereign-FileManager", but that literal string is NOT a valid Android applicationId (hyphens and capitals are illegal; an applicationId must be lowercase dot-separated). The app display name is "Sovereign FileManager" (`strings.xml` `app_name` / manifest label), not the id. The hyphen form is never to be re-proposed. |

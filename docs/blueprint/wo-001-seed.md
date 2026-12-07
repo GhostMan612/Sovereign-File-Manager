@@ -35,6 +35,9 @@ Minimal but real and compiling-shaped:
    `MANAGE_EXTERNAL_STORAGE` verified against Google's policy page;
    package kept as `com.sovereign.filemanager`, display name
    "Sovereign FileManager". Details in `phase-0-blueprint.md` §5/§6.
+   D3 shortcut re-pointed 6 Dec 2026 ~22:13 to
+   `Documents/.Sovereign_GGUFs` (Glenn reversed the 21:14 root lock;
+   root is out).
    **Compile-unverified:** the flavor/UI changes are Android-side and
    have not compiled anywhere yet (no Android SDK on this VM) — the
    laptop/CI gate must confirm them.

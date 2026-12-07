@@ -220,12 +220,13 @@ class FileBrowserViewModel : ViewModel() {
     }
 
     /**
-     * D3 (decided 6 Dec 2026): jump to the shared GGUF store
-     * ([GGUF_STORE_DIR], internal-storage root, canonical per Glenn's
-     * 6 Dec global call). Browse-only entry point: the folder opens as an
-     * ordinary local folder, and the shortcut is visible without turning
-     * on hidden files. NO model management — no listing models specially,
-     * no load/delete/verify/download; that is the AI apps' job.
+     * D3 (decided 6 Dec 2026, re-pointed to Documents 6 Dec 2026 ~22:13
+     * after Glenn reversed the root lock): jump to the shared GGUF store
+     * ([GGUF_STORE_DIR], Documents/.Sovereign_GGUFs, canonical).
+     * Browse-only entry point: the folder opens as an ordinary local
+     * folder, and the shortcut is visible without turning on hidden
+     * files. NO model management — no listing models specially, no
+     * load/delete/verify/download; that is the AI apps' job.
      */
     fun openGgufStore() {
         val dir = File(GGUF_STORE_DIR)
@@ -250,8 +251,8 @@ class FileBrowserViewModel : ViewModel() {
         /** Start at shared internal storage root when it is readable. */
         const val DEFAULT_START_DIR = "/storage/emulated/0"
 
-        /** Shared GGUF store (D3): internal-storage root, canonical. */
-        const val GGUF_STORE_DIR = "/storage/emulated/0/.Sovereign_GGUFs"
+        /** Shared GGUF store (D3): Documents/.Sovereign_GGUFs, canonical (root withdrawn 6 Dec 2026 ~22:13). */
+        const val GGUF_STORE_DIR = "/storage/emulated/0/Documents/.Sovereign_GGUFs"
 
         /** Shown when the GGUF store folder does not exist (yet). */
         const val GGUF_STORE_MISSING =

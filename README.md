@@ -65,9 +65,10 @@ docs/blueprint/
   `com.sovereign.filemanager` / `pro` `com.sovereign.filemanager.pro`).
   Pure-JVM `TrialClock` + unit tests; honest trial indicator in the UI.
   Play Billing / license verification is a later WO.
-- **D3** Shared GGUF store (`/storage/emulated/0/.Sovereign_GGUFs`) gets a
+- **D3** Shared GGUF store (`/storage/emulated/0/Documents/.Sovereign_GGUFs`) gets a
   browse-only "AI model folder" shortcut, visible without hidden files on.
-  No model management — that is the AI apps' job.
+  No model management — that is the AI apps' job. (Re-pointed from root
+  6 Dec 2026 ~22:13 — Glenn reversed the root lock; Documents is canonical.)
 - **D4** Target device confirmed: Moto G (2025).
 - **D5** Play policy for `MANAGE_EXTERNAL_STORAGE` verified against
   Google's policy page — file managers are a permitted use; Play Console
