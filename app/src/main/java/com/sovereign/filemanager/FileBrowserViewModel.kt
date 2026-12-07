@@ -1,0 +1,261 @@
+package com.sovereign.filemanager
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Which backing store the current listing comes from. */
+enum class BrowseSource {
+    LOCAL,
+    SAF_TREE,
+}
+
+data class BrowserUiState(
+    val currentPath: String,
+    val entries: List<FileEntry> = emptyList(),
+    val source: BrowseSource = BrowseSource.LOCAL,
+    val sortOrder: SortOrder = SortOrder.NAME_ASC,
+    val query: String = "",
+    val canGoUp: Boolean = false,
+    val isLoading: Boolean = false,
+    /** Last operation failure, shown once as a snackbar/dialog by the UI. */
+    val error: String? = null,
+    val showHidden: Boolean = false,
+) {
+    /** Entries after sort + query filter + hidden-file filter. */
+    val visibleEntries: List<FileEntry>
+        get() {
+            val filtered = entries.filterByQuery(query)
+            return if (showHidden) filtered else filtered.filterNot { it.isHidden }
+        }
+}
+
+/**
+ * Owns the browser state. File I/O runs on Dispatchers.IO; the UI only
+ * collects [state]. SAF-tree listings need a [ContentResolver] and are
+ * driven from MainActivity, which owns the tree Uri permission.
+ */
+class FileBrowserViewModel : ViewModel() {
+
+    private val _state = MutableStateFlow(
+        BrowserUiState(currentPath = DEFAULT_START_DIR),
+    )
+    val state: StateFlow<BrowserUiState> = _state.asStateFlow()
+
+    /** The SAF tree root, while the user is browsing a picked folder. */
+    private var safTreeUri: Uri? = null
+    private var safTreePath: String = ""
+
+    fun loadDirectory(dir: File) {
+        safTreeUri = null
+        _state.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) {
+                FileRepository.listLocalDirectory(dir, _state.value.sortOrder)
+            }
+            _state.update {
+                it.copy(
+                    currentPath = dir.absolutePath,
+                    entries = entries,
+                    source = BrowseSource.LOCAL,
+                    canGoUp = parentPathOf(dir.absolutePath) != null,
+                    isLoading = false,
+                )
+            }
+        }
+    }
+
+    fun loadSafTree(context: Context, treeUri: Uri, displayPath: String) {
+        safTreeUri = treeUri
+        safTreePath = displayPath
+        _state.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) {
+                SafRepository.listSafDirectory(
+                    context,
+                    treeUri,
+                    displayPath,
+                    _state.value.sortOrder,
+                )
+            }
+            _state.update {
+                it.copy(
+                    currentPath = displayPath,
+                    entries = entries,
+                    source = BrowseSource.SAF_TREE,
+                    canGoUp = false, // SAF tree root has no parent inside the grant
+                    isLoading = false,
+                )
+            }
+        }
+    }
+
+    fun reload() {
+        val current = _state.value
+        if (current.source == BrowseSource.SAF_TREE) {
+            // SAF listings are re-driven by MainActivity (it owns the tree
+            // Uri permission). Nothing to refresh from here.
+            return
+        }
+        loadDirectory(File(current.currentPath))
+    }
+
+    fun navigateTo(entry: FileEntry) {
+        if (!entry.isDirectory) return
+        if (_state.value.source == BrowseSource.SAF_TREE) {
+            // WO-001: SAF navigation stays at the picked root; descending into
+            // SAF subfolders is WO-002 (tree-grant navigation). Local works now.
+            _state.update { it.copy(error = "SAF subfolder navigation lands in WO-002.") }
+            return
+        }
+        loadDirectory(File(entry.path))
+    }
+
+    fun navigateUp() {
+        val current = _state.value
+        if (current.source == BrowseSource.SAF_TREE) return
+        val parent = parentPathOf(current.currentPath) ?: return
+        loadDirectory(File(parent))
+    }
+
+    fun setSortOrder(order: SortOrder) {
+        _state.update { it.copy(sortOrder = order, entries = it.entries.sortedByOrder(order)) }
+    }
+
+    fun setQuery(query: String) {
+        _state.update { it.copy(query = query) }
+    }
+
+    fun toggleShowHidden() {
+        _state.update { it.copy(showHidden = !it.showHidden) }
+    }
+
+    fun rename(entry: FileEntry, newName: String) {
+        if (isSafListing()) {
+            _state.update { it.copy(error = "Renaming inside a SAF folder lands in WO-002.") }
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                renameEntry(File(entry.path), newName)
+            }
+            when (result) {
+                FileOpResult.Success -> reload()
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
+    fun delete(entry: FileEntry) {
+        if (isSafListing()) {
+            _state.update { it.copy(error = "Deleting inside a SAF folder lands in WO-002.") }
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { deleteEntry(File(entry.path)) }
+            when (result) {
+                FileOpResult.Success -> reload()
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
+    /** Copies a local entry into a SAF destination folder picked by the user. */
+    fun copyToSaf(resolver: ContentResolver, entry: FileEntry, destDir: DocumentFile) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SafOperations.copyLocalFileToSaf(resolver, File(entry.path), destDir)
+            }
+            when (result) {
+                FileOpResult.Success -> _state.update { it.copy(error = null) }
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
+    /** Moves a local entry into a SAF destination folder picked by the user. */
+    fun moveToSaf(resolver: ContentResolver, entry: FileEntry, destDir: DocumentFile) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SafOperations.moveLocalFileToSaf(resolver, File(entry.path), destDir)
+            }
+            when (result) {
+                FileOpResult.Success -> reload()
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
+    /** Copies/moves a local entry into a local destination folder. */
+    fun copyOrMoveLocal(entry: FileEntry, destDir: File, move: Boolean) {
+        if (isSafListing()) {
+            _state.update { it.copy(error = "Local copy/move needs a local listing.") }
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (move) moveEntry(File(entry.path), destDir)
+                else copyEntry(File(entry.path), destDir)
+            }
+            when (result) {
+                FileOpResult.Success -> reload()
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
+    fun clearError() {
+        _state.update { it.copy(error = null) }
+    }
+
+    /**
+     * D3 (decided 6 Dec 2026, re-pointed to Documents 6 Dec 2026 ~22:13
+     * after Glenn reversed the root lock): jump to the shared GGUF store
+     * ([GGUF_STORE_DIR], Documents/.Sovereign_GGUFs, canonical).
+     * Browse-only entry point: the folder opens as an ordinary local
+     * folder, and the shortcut is visible without turning on hidden
+     * files. NO model management — no listing models specially, no
+     * load/delete/verify/download; that is the AI apps' job.
+     */
+    fun openGgufStore() {
+        val dir = File(GGUF_STORE_DIR)
+        if (dir.isDirectory && dir.canRead()) {
+            loadDirectory(dir)
+        } else {
+            _state.update { it.copy(error = GGUF_STORE_MISSING) }
+        }
+    }
+
+    // PRO-GATE STUB (D1, decided 6 Dec 2026). Free + 10-day trial of Pro,
+    // two flavors (free / pro, see app/build.gradle.kts). The trial clock
+    // is TrialClock.kt (pure JVM, unit-tested); MainActivity renders the
+    // indicator from it. NO Pro feature is gated on anything yet, and no
+    // purchase is verified anywhere in this build: Play Billing / license
+    // verification is a later WO. When a Pro feature lands, its check goes
+    // here (flavor == pro OR trial active) — not inline in the UI.
+
+    private fun isSafListing(): Boolean = _state.value.source == BrowseSource.SAF_TREE
+
+    companion object {
+        /** Start at shared internal storage root when it is readable. */
+        const val DEFAULT_START_DIR = "/storage/emulated/0"
+
+        /** Shared GGUF store (D3): Documents/.Sovereign_GGUFs, canonical (root withdrawn 6 Dec 2026 ~22:13). */
+        const val GGUF_STORE_DIR = "/storage/emulated/0/Documents/.Sovereign_GGUFs"
+
+        /** Shown when the GGUF store folder does not exist (yet). */
+        const val GGUF_STORE_MISSING =
+            "Shared GGUF store folder not found — AI apps create it on first model download."
+    }
+}
