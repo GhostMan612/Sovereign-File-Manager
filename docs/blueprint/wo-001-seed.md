@@ -26,17 +26,31 @@ Minimal but real and compiling-shaped:
    unreadable; nothing is forced.
 5. **Pure-JVM unit tests** — file model, sorting, filtering, size
    formatting, path helpers, rename/copy/move/delete/list over real temp
-   directories. Run on this VM (see below).
-6. **Docs** — this file + `phase-0-blueprint.md`; README updated (title
+   directories, plus the D1 Pro-trial clock (`TrialClock`, 10 days from
+   first-run epoch). Run on this VM (see below).
+6. **Decisions D1/D3/D4/D5/D6 resolved (Glenn, 6 Dec 2026 ~21:48 CST)** —
+   free + 10-day Pro trial, two flavors (`free` / `pro`,
+   `com.sovereign.filemanager[.pro]`); GGUF-store browse-only shortcut;
+   target device Moto G (2025) confirmed; Play policy for
+   `MANAGE_EXTERNAL_STORAGE` verified against Google's policy page;
+   package kept as `com.sovereign.filemanager`, display name
+   "Sovereign FileManager". Details in `phase-0-blueprint.md` §5/§6.
+   **Compile-unverified:** the flavor/UI changes are Android-side and
+   have not compiled anywhere yet (no Android SDK on this VM) — the
+   laptop/CI gate must confirm them.
+7. **Docs** — this file + `phase-0-blueprint.md`; README updated (title
    kept); MIT LICENSE (same as LexiForge); `.gitignore`.
 
 ## Out of scope (explicitly not built)
 
 - SAF subfolder navigation, SAF rename/delete (WO-002).
 - Search index, archives, sharing, storage insight, bookmarks (WO-003+).
-- Any GGUF feature (see blueprint §5 / D3).
+- Any GGUF feature beyond the D3 browse-only shortcut (no model
+  management — that is the AI apps' job).
+- Play Billing / license verification (later WO — D1 trial is a clock and
+  an honest indicator only; nothing pretends a purchase was verified).
 - CI workflow (token 403 on `.github/workflows/*` — Glenn's browser step).
-- Root access, premium split (D1/D2 — Glenn's calls).
+- Root access (D2 — still open, Glenn's call).
 
 ## Files
 
@@ -53,10 +67,10 @@ app/src/main/res/drawable/{ic_launcher_foreground,ic_launcher_background}.xml
 app/src/main/res/mipmap-anydpi-v26/{ic_launcher,ic_launcher_round}.xml
 app/src/main/java/com/sovereign/filemanager/
   FileEntry.kt  FileOperations.kt  FileRepository.kt  SafRepository.kt
-  SafOperations.kt  FileBrowserViewModel.kt  MainActivity.kt
+  SafOperations.kt  FileBrowserViewModel.kt  MainActivity.kt  TrialClock.kt
   ui/FileBrowserScreen.kt
 app/src/test/java/com/sovereign/filemanager/
-  FileEntryTest.kt  FileSortingTest.kt  FileOperationsTest.kt
+  FileEntryTest.kt  FileSortingTest.kt  FileOperationsTest.kt  TrialClockTest.kt
 docs/blueprint/phase-0-blueprint.md  docs/blueprint/wo-001-seed.md
 ```
 
@@ -91,23 +105,29 @@ $JDK/bin/java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect \
   -cp $TC/kotlin-stdlib.jar:$TC/junit.jar:$TC/hamcrest.jar -d $OUT \
   $MAIN/FileEntry.kt $MAIN/FileOperations.kt $MAIN/FileRepository.kt \
-  $TEST/FileEntryTest.kt $TEST/FileSortingTest.kt $TEST/FileOperationsTest.kt
+  $MAIN/TrialClock.kt \
+  $TEST/FileEntryTest.kt $TEST/FileSortingTest.kt $TEST/FileOperationsTest.kt \
+  $TEST/TrialClockTest.kt
 $JDK/bin/java -cp $OUT:$TC/kotlin-stdlib.jar:$TC/junit.jar:$TC/hamcrest.jar:\
 $TC/kotlinx-coroutines-core-jvm.jar \
   org.junit.runner.JUnitCore \
   com.sovereign.filemanager.FileEntryTest \
   com.sovereign.filemanager.FileSortingTest \
-  com.sovereign.filemanager.FileOperationsTest
+  com.sovereign.filemanager.FileOperationsTest \
+  com.sovereign.filemanager.TrialClockTest
 ```
 
 Only the pure files compile here (`FileEntry`, `FileOperations`,
-`FileRepository` + the three test classes). The Android-only files
+`FileRepository`, `TrialClock` + the four test classes). The Android-only files
 (`SafRepository`, `SafOperations`, `FileBrowserViewModel`, `MainActivity`,
-`FileBrowserScreen`) need the Android SDK and are laptop/CI-gate-only.
+`FileBrowserScreen`) need the Android SDK and are laptop/CI-gate-only —
+including the D1 flavors, the trial indicator, and the D3 GGUF shortcut,
+which are Android-side and therefore compile-unverified until that gate.
 
-**Result (verified 6 Dec 2026 ~21:40 CST, this VM): OK — 30/30 tests pass**
-(`FileEntryTest` 9 + `FileSortingTest` 7 + `FileOperationsTest` 14;
-JUnit 4.13.2, kotlinc-jvm 2.2.0, Temurin JDK 17.0.21+9, 0.292 s).
+**Result (verified 6 Dec 2026 ~21:55 CST, this VM): OK — 36/36 tests pass**
+(`FileEntryTest` 9 + `FileSortingTest` 7 + `FileOperationsTest` 14 +
+`TrialClockTest` 6; JUnit 4.13.2, kotlinc-jvm 2.2.0, Temurin JDK
+17.0.21+9, 0.783 s).
 Compile was clean — no errors. Two toolchain gotchas, both fixed in the
 command above: the embeddable compiler needs `kotlin-stdlib` *and*
 `kotlinx-coroutines-core-jvm` on its own launch classpath, and JUnit +

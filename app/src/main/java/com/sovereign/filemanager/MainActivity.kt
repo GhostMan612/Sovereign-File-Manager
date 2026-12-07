@@ -77,9 +77,11 @@ class MainActivity : ComponentActivity() {
             FileBrowserScreen(
                 viewModel = viewModel,
                 hasBroadAccess = hasBroadAccess(),
+                trialLabel = trialLabel(),
                 onRequestPermissions = ::requestStoragePermissions,
                 onOpenAllFilesSettings = ::openAllFilesSettings,
                 onOpenFolder = { openTreeLauncher.launch(null) },
+                onOpenGgufStore = { viewModel.openGgufStore() },
                 onCopyOrMoveToSaf = { entry, move ->
                     pendingSafOp = entry to move
                     openTreeLauncher.launch(null)
@@ -130,5 +132,33 @@ class MainActivity : ComponentActivity() {
             data = Uri.parse("package:$packageName")
         }
         startActivity(intent)
+    }
+
+    /**
+     * D1 (decided 6 Dec 2026): honest Pro-trial indicator for the free
+     * flavor. First run stamps the trial epoch in SharedPreferences; the
+     * remaining days come from TrialClock (pure JVM). The pro flavor
+     * shows no trial label. No billing, no license check — that is a
+     * later WO.
+     */
+    private fun trialLabel(): String? {
+        if (BuildConfig.FLAVOR == "pro") return null
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        var firstRun = prefs.getLong(PREF_TRIAL_FIRST_RUN_MS, 0L)
+        if (firstRun == 0L) {
+            firstRun = System.currentTimeMillis()
+            prefs.edit().putLong(PREF_TRIAL_FIRST_RUN_MS, firstRun).apply()
+        }
+        val remaining = TrialClock.daysRemaining(firstRun, System.currentTimeMillis())
+        return if (remaining > 0L) {
+            getString(R.string.pro_trial_label, remaining)
+        } else {
+            getString(R.string.pro_trial_ended)
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sovereign_filemanager_prefs"
+        private const val PREF_TRIAL_FIRST_RUN_MS = "pro_trial_first_run_ms"
     }
 }

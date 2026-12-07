@@ -219,10 +219,42 @@ class FileBrowserViewModel : ViewModel() {
         _state.update { it.copy(error = null) }
     }
 
+    /**
+     * D3 (decided 6 Dec 2026): jump to the shared GGUF store
+     * ([GGUF_STORE_DIR], internal-storage root, canonical per Glenn's
+     * 6 Dec global call). Browse-only entry point: the folder opens as an
+     * ordinary local folder, and the shortcut is visible without turning
+     * on hidden files. NO model management — no listing models specially,
+     * no load/delete/verify/download; that is the AI apps' job.
+     */
+    fun openGgufStore() {
+        val dir = File(GGUF_STORE_DIR)
+        if (dir.isDirectory && dir.canRead()) {
+            loadDirectory(dir)
+        } else {
+            _state.update { it.copy(error = GGUF_STORE_MISSING) }
+        }
+    }
+
+    // PRO-GATE STUB (D1, decided 6 Dec 2026). Free + 10-day trial of Pro,
+    // two flavors (free / pro, see app/build.gradle.kts). The trial clock
+    // is TrialClock.kt (pure JVM, unit-tested); MainActivity renders the
+    // indicator from it. NO Pro feature is gated on anything yet, and no
+    // purchase is verified anywhere in this build: Play Billing / license
+    // verification is a later WO. When a Pro feature lands, its check goes
+    // here (flavor == pro OR trial active) — not inline in the UI.
+
     private fun isSafListing(): Boolean = _state.value.source == BrowseSource.SAF_TREE
 
     companion object {
         /** Start at shared internal storage root when it is readable. */
         const val DEFAULT_START_DIR = "/storage/emulated/0"
+
+        /** Shared GGUF store (D3): internal-storage root, canonical. */
+        const val GGUF_STORE_DIR = "/storage/emulated/0/.Sovereign_GGUFs"
+
+        /** Shown when the GGUF store folder does not exist (yet). */
+        const val GGUF_STORE_MISSING =
+            "Shared GGUF store folder not found — AI apps create it on first model download."
     }
 }

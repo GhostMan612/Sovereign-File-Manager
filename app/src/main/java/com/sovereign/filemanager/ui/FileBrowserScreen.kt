@@ -67,15 +67,23 @@ import java.time.format.DateTimeFormatter
  * - Copy/move destination is a SAF folder picked in MainActivity.
  * - When the start dir is unreadable, a banner offers the SAF picker and
  *   the all-files-access Settings screen instead of a blank list.
+ * - D1: shows the Pro-trial indicator (free flavor only).
+ * - D3: an "AI model folder" button jumps to the shared GGUF store
+ *   (`/storage/emulated/0/.Sovereign_GGUFs`) as an ordinary folder,
+ *   visible without turning on hidden files.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileBrowserScreen(
     viewModel: FileBrowserViewModel,
     hasBroadAccess: Boolean,
+    /** D1: honest Pro-trial indicator text from MainActivity; null in pro. */
+    trialLabel: String?,
     onRequestPermissions: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onOpenFolder: () -> Unit,
+    /** D3: jump to the shared GGUF store (browse-only). */
+    onOpenGgufStore: () -> Unit,
     onCopyOrMoveToSaf: (FileEntry, Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
@@ -139,6 +147,16 @@ fun FileBrowserScreen(
                 .padding(padding)
                 .padding(horizontal = 8.dp),
         ) {
+            // D1: visible Pro-trial indicator (free flavor only; null in pro).
+            // Honest label only — no purchase is verified anywhere in this build.
+            trialLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             if (!hasBroadAccess && state.entries.isEmpty() && !state.isLoading) {
                 Text(
                     text = stringResource(R.string.permission_banner),
@@ -161,6 +179,14 @@ fun FileBrowserScreen(
                         Icon(Icons.Filled.FolderOpen, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.open_folder_label))
+                    }
+                    // D3: browse-only shortcut to the shared GGUF store.
+                    // Visible without turning on hidden files; the folder
+                    // itself stays browsable as an ordinary folder too.
+                    Button(onClick = onOpenGgufStore) {
+                        Icon(Icons.Filled.Folder, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.gguf_store_label))
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))

@@ -50,25 +50,34 @@ app/                  Android app module (Compose UI, ViewModel, SAF)
     SafOperations.kt    SAF tree copy/move via ContentResolver streams
     FileBrowserViewModel.kt
     MainActivity.kt     Permission + SAF launcher wiring
+    TrialClock.kt       Pure-JVM 10-day Pro-trial clock (D1)
     ui/FileBrowserScreen.kt
   src/test/java/com/sovereign/filemanager/
-    FileEntryTest.kt  FileSortingTest.kt  FileOperationsTest.kt
+    FileEntryTest.kt  FileSortingTest.kt  FileOperationsTest.kt  TrialClockTest.kt
 docs/blueprint/
   phase-0-blueprint.md  What the app is, architecture, phased plan, decisions
   wo-001-seed.md        This slice: scope, acceptance criteria, gates
 ```
 
-## Decisions owed (Glenn's calls — not decided here)
+## Decisions resolved (Glenn, 6 Dec 2026 ~21:48 CST)
 
-- **D1** Free vs premium split (if any).
-- **D2** Root access: yes / no / later.
-- **D3** Shared GGUF store: the app can *see* `/storage/emulated/0/.Sovereign_GGUFs`
-  (Glenn-locked root path, 6 Dec 2026) as an ordinary folder; no GGUF features
-  are baked in. Whether the file manager should surface or manage that folder
-  specially is undecided.
-- **D4** Target device assumed Moto G (2025), like sibling apps — confirm.
+- **D1** Free + 10-day trial of Pro, paid Pro version, two flavors (`free`
+  `com.sovereign.filemanager` / `pro` `com.sovereign.filemanager.pro`).
+  Pure-JVM `TrialClock` + unit tests; honest trial indicator in the UI.
+  Play Billing / license verification is a later WO.
+- **D3** Shared GGUF store (`/storage/emulated/0/.Sovereign_GGUFs`) gets a
+  browse-only "AI model folder" shortcut, visible without hidden files on.
+  No model management — that is the AI apps' job.
+- **D4** Target device confirmed: Moto G (2025).
+- **D5** Play policy for `MANAGE_EXTERNAL_STORAGE` verified against
+  Google's policy page — file managers are a permitted use; Play Console
+  Permissions Declaration Form + approval owed before any store release.
+  Side-load/F-Droid first.
+- **D6** Package kept as `com.sovereign.filemanager` ("Sovereign-FileManager"
+  is not a valid applicationId); display name is "Sovereign FileManager".
 
-Full list: `docs/blueprint/phase-0-blueprint.md` § "Decisions".
+Still open: **D2** root access. Full list + wording:
+`docs/blueprint/phase-0-blueprint.md` § "Decisions".
 
 ## License
 

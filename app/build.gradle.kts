@@ -18,6 +18,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // D1 (decided 6 Dec 2026): free + 10-day trial of Pro, paid Pro version,
+    // two flavors — same pattern as HuntingDog (com.huntingdog / .pro).
+    // Play Billing / license verification is NOT in scope here; it is a
+    // later WO. The trial clock is pure-JVM (TrialClock.kt) and the UI
+    // shows only an honest indicator (see MainActivity / FileBrowserScreen).
+    flavorDimensions += "edition"
+    productFlavors {
+        create("free") {
+            dimension = "edition"
+            applicationId = "com.sovereign.filemanager"
+        }
+        create("pro") {
+            dimension = "edition"
+            applicationIdSuffix = ".pro" // com.sovereign.filemanager.pro
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -1,7 +1,10 @@
 # Sovereign File Manager — Phase 0 Blueprint
 
 - **Repo:** `GhostMan612/Sovereign-File-Manager` (public)
-- **Package (assumed):** `com.sovereign.filemanager`
+- **Package:** `com.sovereign.filemanager` (**decided**, D6 — 6 Dec 2026;
+  the hyphenated "Sovereign-FileManager" is not a valid applicationId)
+- **Display name:** "Sovereign FileManager" (D6)
+- **Target device:** Moto G (2025) (**decided**, D4 — 6 Dec 2026)
 - **Stack:** native Android Kotlin + Jetpack Compose, Gradle 8.9 / AGP 8.7.2 /
   Kotlin 2.0.21, minSdk 26, targetSdk 35, JDK 17–21
 - **Status:** Phase 0 + WO-001 seed (draft PR). Everything below marked
@@ -77,12 +80,55 @@ Rules:
 | 26–29 | `READ_EXTERNAL_STORAGE` (+ `WRITE_EXTERNAL_STORAGE`) | Broad access still grantable. |
 | 30–32 | `READ_EXTERNAL_STORAGE` | Scoped storage; media only unless all-files granted. |
 | 33+ | `READ_MEDIA_IMAGES` / `VIDEO` / `AUDIO` | Split by media kind; non-media files need SAF or all-files. |
-| 30+ | `MANAGE_EXTERNAL_STORAGE` | Via Settings intent only; Play policy declaration owed before any store release (D5). |
+| 30+ | `MANAGE_EXTERNAL_STORAGE` | Via Settings intent only; Play policy verified, see below (D5, decided). |
 | All | SAF `ACTION_OPEN_DOCUMENT_TREE` | Lawful full-folder access on every API level; grants are persistable. |
 
 The app never assumes broad access: if the start dir (`/storage/emulated/0`)
 is unreadable it shows a banner offering media permission, the SAF picker,
 or all-files Settings — and waits.
+
+### All-files access + Google Play (D5 — decided 6 Dec 2026, verified live)
+
+Verified against Google's own policy page (fetched 6 Dec 2026):
+<https://support.google.com/googleplay/android-developer/answer/9956427>
+("Use of All files access (MANAGE_EXTERNAL_STORAGE) permission", Play
+Console Help). The accurate position:
+
+- **File managers are a permitted use.** The policy's permitted-use list
+  includes file managers explicitly: "File management — App's core purpose
+  involves the access, editing, and management (including maintenance) of
+  files and folders outside of its app-specific storage space."
+- **Use it only when the privacy-friendly paths cannot serve the purpose.**
+  "You should only access the All files access permission when your app
+  cannot effectively make use of the more privacy-friendly best practices,
+  such as the Storage Access Framework or the MediaStore API."
+- **The use must be the app's core functionality** (without it the app is
+  "broken or rendered unusable"), and that core functionality "must all be
+  prominently documented and promoted in the app's description" (the Play
+  store listing).
+- **A Permissions Declaration Form in Play Console is required, and Google
+  Play must approve it** before the app can ship with the permission on
+  Play. "Apps that fail to meet policy requirements or do not submit a
+  Permissions Declaration Form may be removed from Google Play."
+- **The declaration must justify why SAF / MediaStore is not sufficient**
+  for the app's purpose. If how the app uses the permission changes, the
+  form must be re-submitted; "deceptive and undeclared uses … may result
+  in a suspension of your app and/or termination of your developer
+  account."
+- **Correction to the earlier shorthand:** this policy page does *not*
+  require a video or a privacy policy specifically for the all-files
+  declaration — the owed items are the Declaration Form + approval, the
+  SAF-insufficiency justification, and the core-functionality store
+  description. (A privacy policy is a separate Play listing requirement
+  for apps generally, not something this page states for this permission.)
+
+Code path matches the policy: the permission is declared in the manifest
+(the declaration is what Play reviews), it is **never requested at
+runtime** — the app only opens the system all-files Settings screen via
+`Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`, user-initiated,
+from the banner — and SAF remains the primary lawful path. Side-load /
+F-Droid remains the first release path; the Play Declaration Form +
+approval is owed before any store release.
 
 ## 4. Phased plan
 
@@ -111,27 +157,36 @@ Glenn's 6 Dec paste, SPEC D2 needs correcting globally).
 
 For this app that means exactly one thing in WO-001: `.Sovereign_GGUFs` is
 an ordinary hidden folder the browser can see when hidden files are shown
-(`FileEntry.isHidden` covers it; hidden files are off by default). **No GGUF
-features are baked in** — no model listing, no loading, no management UI.
-Whether the file manager should surface or manage that folder specially is
-decision D3, for Glenn.
+(`FileEntry.isHidden` covers it; hidden files are off by default).
 
-## 6. Decisions (Glenn's calls — none decided here)
+### D3 — DECIDED 6 Dec 2026: dedicated browse-only entry point
 
-| # | Decision | Options | Recommendation |
-|---|----------|---------|----------------|
-| D1 | Free vs premium split | Single free app / free+pro editions (cf. HuntingDog `com.huntingdog` / `.pro`) / in-app unlock | Single free app for WO-001–WO-003; revisit at WO-004 |
-| D2 | Root access | No / yes (root-only features, clearly gated) / later | No in WO-001; revisit only if a concrete root-only feature is named |
-| D3 | Shared GGUF store surfacing | Treat as ordinary hidden folder / dedicated entry point / manage models (size, delete, verify) | Ordinary hidden folder until a GGUF WO exists |
-| D4 | Target device | Moto G (2025) like siblings / broader | **Assumed Moto G (2025)** — confirm |
-| D5 | `MANAGE_EXTERNAL_STORAGE` + Play | Side-load/F-Droid only / Play with policy declaration | Side-load first; Play declaration owed before any store release |
-| D6 | Package name | `com.sovereign.filemanager` (assumed) / other | Assumed as written — confirm |
+The shared GGUF store gets a shortcut in the browser UI ("AI model
+folder") that jumps to `/storage/emulated/0/.Sovereign_GGUFs` when it
+exists, visible **without** turning on hidden files. The folder opens as
+an ordinary local folder and stays browsable that way too. **No model
+management**: no listing models specially, no load/delete/verify/download
+— that is the AI apps' job. If the folder does not exist (yet), the
+shortcut shows a plain message saying the AI apps create it on first
+model download. Implemented in `FileBrowserViewModel.openGgufStore()` +
+`FileBrowserScreen`.
+
+## 6. Decisions (Glenn's calls — D1, D3, D4, D5, D6 decided 6 Dec 2026; D2 open)
+
+| # | Decision | Decided position (6 Dec 2026) |
+|---|----------|-------------------------------|
+| D1 | Free vs premium split | **DECIDED — free + 10-day trial of Pro, paid Pro version, two flavors.** `free` (`com.sovereign.filemanager`) and `pro` (`com.sovereign.filemanager.pro`, `applicationIdSuffix ".pro"`) in `app/build.gradle.kts`, same pattern as HuntingDog. Pure-JVM `TrialClock` (10 days from first-run epoch) with unit tests; a visible, honest "Pro trial — N days left" indicator in the UI. Play Billing / license verification is NOT in scope — a later WO; nothing in this build pretends a purchase was verified. |
+| D2 | Root access | **Open.** No in WO-001; revisit only if a concrete root-only feature is named. |
+| D3 | Shared GGUF store surfacing | **DECIDED — dedicated browse-only entry point.** "AI model folder" shortcut in the browser jumps to `/storage/emulated/0/.Sovereign_GGUFs` when it exists, visible without hidden files on; the folder stays browsable as an ordinary folder too. NO model management (no listing/loading/deleting/verifying/downloading) — that is the AI apps' job. See §5. |
+| D4 | Target device | **DECIDED — Moto G (2025)**, confirmed 6 Dec 2026 (was assumed). |
+| D5 | `MANAGE_EXTERNAL_STORAGE` + Play | **DECIDED — "make it correct", verified against Google's policy page.** File managers are a permitted use; Play requires the Permissions Declaration Form in Play Console + Google Play approval, a justification for why SAF/MediaStore is not sufficient, and the core functionality documented in the store listing. Code path: Settings intent only, user-initiated, never assumed/requested at runtime; SAF remains the primary lawful path. Side-load/F-Droid first; the Play declaration is owed before any store release. Source: <https://support.google.com/googleplay/android-developer/answer/9956427>. Full wording in §3. |
+| D6 | Package name | **DECIDED — `com.sovereign.filemanager`, kept as scaffolded.** Glenn wrote "Sovereign-FileManager", but that literal string is NOT a valid Android applicationId (hyphens and capitals are illegal; an applicationId must be lowercase dot-separated). The app display name is "Sovereign FileManager" (`strings.xml` `app_name` / manifest label), not the id. The hyphen form is never to be re-proposed. |
 
 ## 7. Gates and verification status
 
 | Check | Status |
 |-------|--------|
-| Pure-JVM unit tests (`FileEntryTest`, `FileSortingTest`, `FileOperationsTest`) | **Run on this VM, counts in `wo-001-seed.md`** — Temurin JDK 17.0.21 + kotlin-compiler-embeddable, no Android SDK needed |
+| Pure-JVM unit tests (`FileEntryTest`, `FileSortingTest`, `FileOperationsTest`, `TrialClockTest`) | **Run on this VM, counts in `wo-001-seed.md`** — Temurin JDK 17.0.21 + kotlin-compiler-embeddable, no Android SDK needed |
 | Full Gradle gate (`.\gradlew.bat testDebugUnitTest` on laptop; CI `testDebugUnitTest` + `assembleDebug`) | **Untested on this VM** — no Android SDK here. Laptop/CI only. Command in `wo-001-seed.md` |
 | CI workflow (`.github/workflows/*`) | **Owed, not in this PR** — the token 403s on workflow files; Glenn's browser step |
 | Device gate (install on Moto G 2025, browse / rename / SAF copy) | **Untested** — needs a device; steps in `wo-001-seed.md` |
