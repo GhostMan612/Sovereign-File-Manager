@@ -64,3 +64,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/testing_qa_master_complete_10_pack_masterbook_v1_2.pdf` — "00_Testing_QA_Master_Complete_10_Pack_Masterbook_v1.2.pdf", 21 pages, md5 `67d5233d15131df1e54061de19281eea`, Drive modified 2026-12-06
 - **Fit:** P1 test pyramid/unit/doubles, P2 integration/contract/DB/flow, P3 E2E/Compose UI/ADB device QA/CI gates (the device-gate shape, Moto G 2025, untested), P4 property/fuzz/mutation, P9 flaky-test triage & coverage.
 - **Corrections / overrides:** Placed version is **v1.2 (21 pages, Drive 2026-12-06)** — supersedes the box-set 21-page master and v1.1 (audit rule: take the newest combined file). QA D15 (one JSON run record per run at `docs/qa/runs/`) governs run records over the book's single-file shape.
+
+## Android Security Hardening — 10-pack masterbook
+
+- **Drive source:** "Android Security Hardening" — https://drive.google.com/drive/folders/1HMnOkGtlSX8VpE2CMjBFmPcBqHLeG5ZS
+- **Placed file:** `docs/handbooks/android_security_hardening_complete_10_pack_masterbook.pdf` — "00 - Android Security Hardening Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `6702bb1544df9f34380dbc94aba2e74c`, Drive modified 2026-12-05
+- **Fit:** P1 Keystore/crypto, P3 manifest/IPC/storage/R8 (canonical-path containment snippet — the WO-004 ZipSlip guard shape, adopt verbatim and test it), P4 BiometricPrompt/StrongBox, P5 SQLCipher/scoped storage/FileProvider (WO-008), P9 security testing/APK self-audit/R8 CI. Placed as the 10-pack — P5 only exists in the box-set expansion.
+- **Corrections / overrides:** None found at title level.
