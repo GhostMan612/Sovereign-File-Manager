@@ -104,7 +104,24 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getBoolean(PREF_SHOW_HIDDEN, false),
         )
-        val startDir = File(FileBrowserViewModel.DEFAULT_START_DIR)
+        val startDir = run {
+            // REA pass 2 (AnExplorer DocumentStack + saveStackBlocking):
+            // resume the last local location. The ViewModel persists the
+            // path + serialized back-stack on every local navigation;
+            // restore the stack first, then load the saved dir when it is
+            // still a readable directory. SAF resume is NOT attempted here
+            // (a stored-grant list is WO-002) — an unreadable/missing
+            // saved dir falls back to the default start dir.
+            val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            viewModel.onNavigationChanged = { path, stack ->
+                prefs.edit().putString(PREF_LAST_PATH, path)
+                    .putString(PREF_NAV_STACK, stack).apply()
+            }
+            viewModel.restoreNavigation(prefs.getString(PREF_NAV_STACK, null))
+            val saved = prefs.getString(PREF_LAST_PATH, null)?.let(::File)
+            if (saved != null && saved.isDirectory && saved.canRead()) saved
+            else File(FileBrowserViewModel.DEFAULT_START_DIR)
+        }
         if (startDir.canRead()) {
             viewModel.loadDirectory(startDir)
         } else if (!hasStoragePermission()) {
@@ -182,5 +199,8 @@ class MainActivity : ComponentActivity() {
         private const val PREF_TRIAL_FIRST_RUN_MS = "pro_trial_first_run_ms"
         /** REA pass 2: persisted `showHidden`, default off. */
         private const val PREF_SHOW_HIDDEN = "show_hidden"
+        /** REA pass 2: resume-state — last local path + serialized nav stack. */
+        private const val PREF_LAST_PATH = "resume_last_path"
+        private const val PREF_NAV_STACK = "resume_nav_stack"
     }
 }

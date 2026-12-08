@@ -48,6 +48,11 @@ data class BrowserUiState(
      */
     val archivePath: String? = null,
     val archiveDir: String = "",
+    /**
+     * REA pass 2 (AnExplorer `model/DocumentStack.java`): the back-stack of
+     * visited local directories. Back pops it; the top is the current dir.
+     */
+    val navStack: NavigationStack = NavigationStack(),
 ) {
     /** Entries after sort + query filter + hidden-file filter. */
     val visibleEntries: List<FileEntry>
@@ -76,7 +81,30 @@ class FileBrowserViewModel : ViewModel() {
     /** WO-004: LRU cache of opened ZIP archives (max 4, upstream constant). */
     private val archiveCache = ArchiveCache()
 
+    /**
+     * REA pass 2 (AnExplorer `DocumentsActivity.saveStackBlocking()`:
+     * "Remember location for next app launch"): called after every
+     * successful local navigation with the current path and the serialized
+     * back-stack. MainActivity persists both; the ViewModel itself stays
+     * free of `SharedPreferences`. SAF listings never call this — resume
+     * is local-only (a stored SAF grant list is WO-002).
+     */
+    var onNavigationChanged: ((String, String) -> Unit)? = null
+
+    /**
+     * Seeds the back-stack restored from persistence, before the first
+     * load. A bad/missing serial form is ignored (fresh stack).
+     */
+    fun restoreNavigation(serializedStack: String?) {
+        val stack = NavigationStack.deserialize(serializedStack) ?: return
+        _state.update { it.copy(navStack = stack) }
+    }
+
     fun loadDirectory(dir: File) {
+        loadDirectoryInternal(dir, push = true)
+    }
+
+    private fun loadDirectoryInternal(dir: File, push: Boolean) {
         safTreeUri = null
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
@@ -84,16 +112,20 @@ class FileBrowserViewModel : ViewModel() {
                 FileRepository.listLocalDirectory(dir, _state.value.sortOrder, _state.value.showHidden)
             }
             _state.update {
+                val stack = if (push) it.navStack.push(dir.absolutePath) else it.navStack
                 it.copy(
                     currentPath = dir.absolutePath,
                     entries = entries,
                     source = BrowseSource.LOCAL,
-                    canGoUp = parentPathOf(dir.absolutePath) != null,
+                    canGoUp = stack.canGoBack ||
+                        parentPathOf(dir.absolutePath) != null,
                     isLoading = false,
                     archivePath = null,
                     archiveDir = "",
+                    navStack = stack,
                 )
             }
+            onNavigationChanged?.invoke(dir.absolutePath, _state.value.navStack.serialize())
         }
     }
 
@@ -235,8 +267,20 @@ class FileBrowserViewModel : ViewModel() {
             return
         }
         if (current.source == BrowseSource.SAF_TREE) return
+        // Back pops the visited-stack first (upstream DocumentStack
+        // behaviour: Back returns to where you came from, not necessarily
+        // the parent). With no stack history, fall back to the parent and
+        // make it the stack top so a second Back keeps working.
+        val stack = current.navStack
+        if (stack.canGoBack) {
+            val next = stack.pop()
+            _state.update { it.copy(navStack = next) }
+            loadDirectoryInternal(File(next.current!!), push = false)
+            return
+        }
         val parent = parentPathOf(current.currentPath) ?: return
-        loadDirectory(File(parent))
+        _state.update { it.copy(navStack = stack.replaceTop(parent)) }
+        loadDirectoryInternal(File(parent), push = false)
     }
 
     fun setSortOrder(order: SortOrder) {
