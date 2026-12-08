@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -75,6 +76,9 @@ import java.time.format.DateTimeFormatter
  * - WO-002: folders granted in earlier sessions re-appear as re-openable
  *   "Granted folders" (re-derived from persisted Uri permissions at launch
  *   — no stored table); tapping one re-opens it without re-picking.
+ * - WO-004: tapping a ZIP archive browses inside it like a folder
+ *   (in-archive navigation + up); the details dialog offers Extract for
+ *   local archives (sibling folder, fail-closed on unsafe entries).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,7 +245,8 @@ fun FileBrowserScreen(
             } else {
                 Text(
                     text = "${state.visibleEntries.size} items" +
-                        if (state.source == BrowseSource.SAF_TREE) " (SAF folder)" else "",
+                        if (state.source == BrowseSource.SAF_TREE) " (SAF folder)" else "" +
+                        if (state.source == BrowseSource.ARCHIVE) " (archive)" else "",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -249,7 +254,8 @@ fun FileBrowserScreen(
                         FileRow(
                             entry = entry,
                             onOpen = {
-                                if (entry.isDirectory) viewModel.navigateTo(entry)
+                                // WO-004: archives open for browsing like folders.
+                                if (entry.isDirectory || entry.isArchive) viewModel.navigateTo(entry)
                                 else selected = entry
                             },
                             onDetails = { selected = entry },
@@ -308,6 +314,19 @@ fun FileBrowserScreen(
                         }) {
                             Icon(Icons.Filled.DriveFileMove, contentDescription = null)
                             Text(stringResource(R.string.move_to_label))
+                        }
+                    }
+                    // WO-004: extract a local ZIP into a sibling folder.
+                    // Local listings only; the ViewModel refuses the rest.
+                    if (entry.isArchive && state.source == BrowseSource.LOCAL) {
+                        Row {
+                            TextButton(onClick = {
+                                viewModel.extractArchive(entry)
+                                selected = null
+                            }) {
+                                Icon(Icons.Filled.Archive, contentDescription = null)
+                                Text("Extract")
+                            }
                         }
                     }
                 }
@@ -377,8 +396,10 @@ private fun FileRow(
     ) {
         Icon(
             imageVector = if (entry.isDirectory) Icons.Filled.Folder
+            else if (entry.isArchive) Icons.Filled.Archive
             else Icons.Filled.InsertDriveFile,
-            contentDescription = if (entry.isDirectory) "Folder" else "File",
+            contentDescription = if (entry.isDirectory) "Folder"
+            else if (entry.isArchive) "Archive" else "File",
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

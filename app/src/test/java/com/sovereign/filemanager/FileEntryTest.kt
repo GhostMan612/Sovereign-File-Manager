@@ -76,4 +76,15 @@ class FileEntryTest {
         assertFalse(isPathWithin("/b", "/a"))
         assertTrue(isPathWithin("/a/b/c", "/"))
     }
+
+    @Test
+    fun `isArchive is zip files only`() {
+        // WO-004: ZIP-only by design; extension-based so SAF listings match too.
+        assertTrue(FileEntry("photos.zip", "/photos.zip", false, 0, 0).isArchive)
+        assertTrue(FileEntry("photos.ZIP", "/photos.ZIP", false, 0, 0).isArchive)
+        assertFalse(FileEntry("photos.zip", "/photos.zip", true, 0, 0).isArchive)
+        assertFalse(FileEntry("archive.tar.gz", "/archive.tar.gz", false, 0, 0).isArchive)
+        assertFalse(FileEntry("notes.txt", "/notes.txt", false, 0, 0).isArchive)
+        assertFalse(FileEntry("zip", "/zip", false, 0, 0).isArchive)
+    }
 }

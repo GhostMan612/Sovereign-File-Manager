@@ -62,6 +62,19 @@ data class FileEntry(
     /** Dot-files / dot-dirs (`.Sovereign_GGUFs`, `.git`). */
     val isHidden: Boolean get() = name.startsWith(".")
 
+    /**
+     * WO-004 + REA pass 2 (stack merge): a ZIP archive. ZIP-only by design
+     * (upstream `DocumentArchiveHelper` is ZIP-only too); extension-based
+     * so it works identically for local and SAF listings — OR flagged as
+     * an archive by the source ([FileCapabilities.FLAG_ARCHIVE], REA pass 2
+     * port). A directory is never an archive, even when named `*.zip`.
+     * An archive opens for browsing like a directory — see
+     * `FileBrowserViewModel`.
+     */
+    val isArchive: Boolean
+        get() = !isDirectory &&
+            (extension == "zip" || capabilities and FileCapabilities.FLAG_ARCHIVE != 0)
+
     /** Lowercase extension without the dot; "" for directories and dot-files. */
     val extension: String get() {
         if (isDirectory) return ""
@@ -94,8 +107,6 @@ data class FileEntry(
         get() = capabilities and FileCapabilities.FLAG_SUPPORTS_BOOKMARK != 0
     val isWriteSupported: Boolean
         get() = capabilities and FileCapabilities.FLAG_SUPPORTS_EDIT != 0
-    val isArchive: Boolean
-        get() = capabilities and FileCapabilities.FLAG_ARCHIVE != 0
     val isPartial: Boolean
         get() = capabilities and FileCapabilities.FLAG_PARTIAL != 0
     val isVirtualDocument: Boolean
