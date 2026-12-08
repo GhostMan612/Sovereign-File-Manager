@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.sovereign.filemanager.BrowseSource
 import com.sovereign.filemanager.FileBrowserViewModel
 import com.sovereign.filemanager.FileEntry
+import com.sovereign.filemanager.SafGrant
 import com.sovereign.filemanager.SortOrder
 import com.sovereign.filemanager.formatFileSize
 import com.sovereign.filemanager.R
@@ -71,6 +72,9 @@ import java.time.format.DateTimeFormatter
  * - D3: an "AI model folder" button jumps to the shared GGUF store
  *   (`/storage/emulated/0/Documents/.Sovereign_GGUFs`) as an ordinary folder,
  *   visible without turning on hidden files.
+ * - WO-002: folders granted in earlier sessions re-appear as re-openable
+ *   "Granted folders" (re-derived from persisted Uri permissions at launch
+ *   — no stored table); tapping one re-opens it without re-picking.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +88,8 @@ fun FileBrowserScreen(
     onOpenFolder: () -> Unit,
     /** D3: jump to the shared GGUF store (browse-only). */
     onOpenGgufStore: () -> Unit,
+    /** WO-002: re-open a previously granted SAF folder (no re-pick). */
+    onOpenSafGrant: (SafGrant) -> Unit,
     onCopyOrMoveToSaf: (FileEntry, Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
@@ -187,6 +193,27 @@ fun FileBrowserScreen(
                         Icon(Icons.Filled.Folder, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.gguf_store_label))
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // WO-002: re-derived SAF grants — folders the user picked in an
+            // earlier session. Tapping re-opens the tree without re-picking.
+            // Shown whenever grants exist (including while inside a SAF
+            // tree, so the user can switch trees).
+            if (state.safGrants.isNotEmpty()) {
+                Text(
+                    text = "Granted folders",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                for (grant in state.safGrants) {
+                    TextButton(onClick = { onOpenSafGrant(grant) }) {
+                        Icon(Icons.Filled.Folder, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(grant.displayName ?: grant.treeDocumentId)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
