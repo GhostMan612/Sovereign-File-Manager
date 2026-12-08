@@ -15,6 +15,13 @@
     <string name="delete_label">Delete</string>
     <string name="copy_to_label">Copy to…</string>
     <string name="move_to_label">Move to…</string>
+    <!-- REA pass 2: paste bar (AnExplorer MoveFragment). -->
+    <string name="copy_label">Copy</string>
+    <string name="move_label">Move</string>
+    <string name="paste_label">Paste</string>
+    <string name="paste_bar_copy">Copy %1$s here</string>
+    <string name="paste_bar_move">Move %1$s here</string>
+    <string name="paste_destination">Into %1$s</string>
     <string name="cancel_label">Cancel</string>
     <string name="confirm_label">Confirm</string>
     <string name="new_name_label">New name</string>

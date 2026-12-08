@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -83,6 +84,9 @@ import java.time.format.DateTimeFormatter
  * - WO-004: tapping a ZIP archive browses inside it like a folder
  *   (in-archive navigation + up); the details dialog offers Extract for
  *   local archives (sibling folder, fail-closed on unsafe entries).
+ * - REA pass 2 (AnExplorer MoveFragment): a staged copy/move shows a
+ *   paste bar (Paste / Cancel + progress while running); the entry is
+ *   staged from the details dialog and pasted into the current folder.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,6 +159,45 @@ fun FileBrowserScreen(
                     }
                 },
             )
+        },
+        // REA pass 2 (AnExplorer MoveFragment): paste bar — save/cancel +
+        // progress bar + deleteAfter (move) flag. Shown while an entry is
+        // staged; Paste runs it into the current folder.
+        bottomBar = {
+            state.pendingOp?.let { op ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = if (op.move) {
+                            stringResource(R.string.paste_bar_move, op.entry.name)
+                        } else {
+                            stringResource(R.string.paste_bar_copy, op.entry.name)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.paste_destination, state.currentPath),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (op.inProgress) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { viewModel.executePendingOp() }) {
+                                Text(stringResource(R.string.paste_label))
+                            }
+                            TextButton(onClick = { viewModel.cancelPendingOp() }) {
+                                Text(stringResource(R.string.cancel_label))
+                            }
+                        }
+                    }
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -333,6 +376,27 @@ fun FileBrowserScreen(
                                 Icon(Icons.Filled.Archive, contentDescription = null)
                                 Text("Extract")
                             }
+                        }
+                    }
+                    // REA pass 2 (AnExplorer MoveFragment): stage a local
+                    // copy/move — the paste bar appears and the entry is
+                    // pasted into whichever local folder is current when
+                    // the user hits Paste. The SAF "Copy/Move to…" rows
+                    // above are unchanged.
+                    Row {
+                        TextButton(onClick = {
+                            viewModel.stageCopyOrMove(entry, false)
+                            selected = null
+                        }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                            Text(stringResource(R.string.copy_label))
+                        }
+                        TextButton(onClick = {
+                            viewModel.stageCopyOrMove(entry, true)
+                            selected = null
+                        }) {
+                            Icon(Icons.Filled.DriveFileMove, contentDescription = null)
+                            Text(stringResource(R.string.move_label))
                         }
                     }
                 }

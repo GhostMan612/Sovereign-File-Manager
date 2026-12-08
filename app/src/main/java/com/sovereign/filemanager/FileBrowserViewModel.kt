@@ -35,6 +35,7 @@ data class BrowserUiState(
     val error: String? = null,
     val showHidden: Boolean = false,
     /**
+    /**
      * Persisted SAF tree grants, re-derived at launch (WO-002, no stored
      * table — see [SafGrantRehydration]). The UI offers them as re-openable
      * folders so the user does not have to re-pick after every restart.
@@ -53,6 +54,11 @@ data class BrowserUiState(
      * visited local directories. Back pops it; the top is the current dir.
      */
     val navStack: NavigationStack = NavigationStack(),
+    /**
+     * REA pass 2 (AnExplorer `fragment/MoveFragment.java`): the staged
+     * copy/move awaiting a paste. Null when nothing is staged.
+     */
+    val pendingOp: PendingOp? = null,
 ) {
     /** Entries after sort + query filter + hidden-file filter. */
     val visibleEntries: List<FileEntry>
@@ -439,6 +445,62 @@ class FileBrowserViewModel : ViewModel() {
      */
     fun openSafGrant(context: Context, grant: SafGrant) {
         loadSafTree(context, SafGrantRehydration.parseGrantUri(grant), grant.displayName ?: grant.treeDocumentId)
+    }
+
+    /**
+     * REA pass 2 (AnExplorer `fragment/MoveFragment.java` +
+     * `DocumentsActivity.MoveTask`): stages [entry] for a paste into
+     * whichever directory the user navigates to next. [move] is upstream's
+     * `deleteAfter` flag (true = move, false = copy). Staging a second
+     * entry replaces the first. SAF listings cannot stage: the paste
+     * target must be a local directory (local copy/move is
+     * [copyOrMoveLocal]).
+     */
+    fun stageCopyOrMove(entry: FileEntry, move: Boolean) {
+        if (isSafListing()) {
+            _state.update { it.copy(error = "Staging a copy/move needs a local listing.") }
+            return
+        }
+        _state.update { it.copy(pendingOp = stagePendingOp(entry, move), error = null) }
+    }
+
+    /** Cancels a staged (not yet running) paste; the entry is untouched. */
+    fun cancelPendingOp() {
+        _state.update { it.copy(pendingOp = null) }
+    }
+
+    /**
+     * Pastes the staged entry into the current local directory. While the
+     * run is in progress the paste bar shows progress instead of Paste
+     * (upstream `MoveFragment.setPending`). Success clears the op and
+     * reloads; failure keeps the staged op (so the user can retry or
+     * cancel) and reports the reason. A running paste cannot be
+     * cancelled — upstream has no cancellation either.
+     */
+    fun executePendingOp() {
+        val op = _state.value.pendingOp ?: return
+        if (op.inProgress) return
+        if (isSafListing()) {
+            _state.update { it.copy(error = "Pasting into a SAF folder lands in WO-002.") }
+            return
+        }
+        val destDir = File(_state.value.currentPath)
+        _state.update { it.copy(pendingOp = op.markInProgress(), error = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (op.move) moveEntry(File(op.entry.path), destDir)
+                else copyEntry(File(op.entry.path), destDir)
+            }
+            when (result) {
+                FileOpResult.Success -> {
+                    _state.update { it.copy(pendingOp = null) }
+                    reload()
+                }
+                is FileOpResult.Failure -> _state.update {
+                    it.copy(pendingOp = op.markFailed(), error = result.reason)
+                }
+            }
+        }
     }
 
     /**
