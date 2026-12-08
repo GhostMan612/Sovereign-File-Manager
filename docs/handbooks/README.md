@@ -57,3 +57,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/git_github_actions_ci_cd_complete_10_pack_masterbook_v1_1.pdf` — "00 - Master Git & GitHub Actions CI-CD Handbook (10-Pack Complete Edition v1.1).pdf", 20 pages, md5 `9c15679d3dc4001dbda83037da31b947`, Drive modified 2026-12-07
 - **Fit:** P2 workflows/matrix/caching, P3 security/OIDC/releases, P5 40-char SHA pinning, P6 release engineering/checksums/attestations, P8 rulesets/CODEOWNERS/PR hygiene.
 - **Corrections / overrides:** Placed version is **v1.1 (20 pages, Drive 2026-12-07)** — supersedes the box-set 20-page master the 6 Dec audit recorded (audit rule: take the newer combined file). P8's draft-PR lifecycle command chains the branch delete after the merge — that violates Glenn's rule (verify the merge commit on main first, delete as a separate step). The book itself states the workflow-scope token limit — keep that. The CI workflow itself is still owed (token 403 on workflow files — Glenn's browser step).
+
+## Testing & QA Master — 10-pack masterbook
+
+- **Drive source:** "Testing & QA Master" — https://drive.google.com/drive/folders/1fEr0NIRXGyTwZlttvvFeg4X3j-zjM4hG
+- **Placed file:** `docs/handbooks/testing_qa_master_complete_10_pack_masterbook_v1_2.pdf` — "00_Testing_QA_Master_Complete_10_Pack_Masterbook_v1.2.pdf", 21 pages, md5 `67d5233d15131df1e54061de19281eea`, Drive modified 2026-12-06
+- **Fit:** P1 test pyramid/unit/doubles, P2 integration/contract/DB/flow, P3 E2E/Compose UI/ADB device QA/CI gates (the device-gate shape, Moto G 2025, untested), P4 property/fuzz/mutation, P9 flaky-test triage & coverage.
+- **Corrections / overrides:** Placed version is **v1.2 (21 pages, Drive 2026-12-06)** — supersedes the box-set 21-page master and v1.1 (audit rule: take the newest combined file). QA D15 (one JSON run record per run at `docs/qa/runs/`) governs run records over the book's single-file shape.
