@@ -78,3 +78,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/offline_backup_restore_portability_complete_10_pack_masterbook.pdf` — "00_Offline_Backup_Restore_Portability_Complete_10_Pack_Masterbook.pdf", 12 pages, md5 `5b4ce0e1893d32cefa6481a8fdaf1a63`, Drive modified 2026-12-05
 - **Fit:** P1 archive format/manifest/ZipSlip (canonical Zip-Slip check + SHA-256 per entry — the WO-004 shape), P2 SQLite hot backup, P3 encrypted archives (Argon2id/AEAD), P4 Android SAF streaming bundles ("zero READ_EXTERNAL_STORAGE or MANAGE_EXTERNAL_STORAGE" SAF export/import — the WO-002/WO-005 shape), P5 atomic staged restore, P8 Auto Backup rules.
 - **Corrections / overrides:** `content://` URIs are opaque handles, not filesystem paths — the repo's `FileEntry` model must never assume a path for SAF entries (already the design: `DocumentFile` → `FileEntry` mapping).
+
+## On-Device AI & Local LLMs — 10-pack masterbook
+
+- **Drive source:** "On-Device AI & Local LLMs" — https://drive.google.com/drive/folders/1KK10EqoQ9SOvA7ILh5f4-6vBswAgTwNT
+- **Placed file:** `docs/handbooks/on_device_ai_local_llms_complete_10_pack_masterbook.pdf` — "00 - On-Device AI & Local LLMs Complete 10-Pack Masterbook (24 Pages).pdf", 24 pages, md5 `11ea26d4268c0cd3dd56bea8ccee759d`, Drive modified 2026-12-05
+- **Fit:** D3 context only. P1 GGUF/quantization/RAM math, P2 runtimes/Android JNI, P8 offline model delivery / SHA-256 / storage hygiene, P5 NDK llama.cpp/thermal/OOM.
+- **Corrections / overrides:** **Authority note: this book does NOT document the shared GGUF store path.** `SPEC.md` D2 + blueprint §5 are authoritative (`Documents/.Sovereign_GGUFs`); do not "correct" the repo from this book.
