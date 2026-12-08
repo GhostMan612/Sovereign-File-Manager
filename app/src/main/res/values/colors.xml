@@ -3,4 +3,8 @@
     <color name="sovereign_teal">#0F766E</color>
     <color name="sovereign_teal_dark">#115E59</color>
     <color name="ic_launcher_background">#0F766E</color>
+    <!-- Splash background (day). Night variant lives in
+         values-night/colors.xml (#115E59) so a cold start in dark mode
+         is never a bright flash. -->
+    <color name="splash_background">#0F766E</color>
 </resources>

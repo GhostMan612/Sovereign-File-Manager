@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
@@ -76,6 +77,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Startup splash (Layers 1 + 2): the manifest theme is the
+        // Splash theme, so the system splash shows the teal background
+        // + folder glyph from cold start. installSplashScreen() hands
+        // it to the compat library, then we switch to the app theme
+        // before setContent draws the browser. No keep-on-screen
+        // condition: the splash dismisses at first frame and the glyph
+        // animation is ~600 ms, never indefinite. Compile-unverified
+        // on this VM (no Android SDK) — laptop/CI gate must confirm,
+        // and should watch for a white flash on cold start; if one
+        // appears, installSplashScreen() moves before super.onCreate().
+        installSplashScreen()
+        setTheme(R.style.Theme_SovereignFileManager)
         setContent {
             FileBrowserScreen(
                 viewModel = viewModel,
