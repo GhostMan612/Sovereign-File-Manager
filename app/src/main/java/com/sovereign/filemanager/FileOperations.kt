@@ -3,6 +3,7 @@ package com.sovereign.filemanager
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 /**
  * Pure-JVM file operations over `java.io.File`. No Android imports, so these
@@ -42,6 +43,53 @@ sealed interface FileOpResult {
 /** A new name must be non-blank and contain no `/`, `\` or NUL. */
 fun isValidEntryName(name: String): Boolean =
     name.isNotBlank() && name.none { it == '/' || it == '\\' || it == '\u0000' }
+
+/**
+ * Extension-preserving rename (REA pass 2, AnExplorer `1hakr/AnExplorer`
+ * @ `e856926`, Apache-2.0 — repo-level license; note the fetched copy of
+ * upstream `misc/FileUtils.java` carries no per-file header, and upstream
+ * `fragment/RenameFragment.java` is Apache-2.0, AOSP 2013 / Hari Krishna
+ * Dulipudi 2014).
+ *
+ * Upstream's rename dialog edits the name *without* its extension and
+ * re-applies the extension on save — but only when the extension maps to
+ * the file's MIME type exactly (`FileUtils.removeExtension(mimeType,
+ * name)` / `addExtension(mimeType, name)`, via `MimeTypeMap`). The MIME
+ * lookups are injected as functions so this stays pure JVM and unit
+ * testable; Android callers pass `MimeTypeMap` lookups (see
+ * [mimeTypeForExtension] / [extensionForMimeType]).
+ *
+ * Faithful-to-upstream quirks, kept deliberately: the extension
+ * comparison lowercases the name's extension, and the re-applied
+ * extension comes from the MIME table, so `photo.JPG` round-trips as
+ * `photo.jpg`; a name the user types with its own dot is not detected,
+ * so typing `photo.png` into the stripped field saves `photo.png.png`.
+ */
+fun stripExtensionForEdit(
+    name: String,
+    mimeType: String,
+    mimeTypeForExtension: (String) -> String?,
+): String {
+    val lastDot = name.lastIndexOf('.')
+    if (lastDot >= 0) {
+        val extension = name.substring(lastDot + 1).lowercase(Locale.US)
+        val nameMime = mimeTypeForExtension(extension)
+        if (mimeType == nameMime) {
+            return name.substring(0, lastDot)
+        }
+    }
+    return name
+}
+
+/** Re-applies the extension for [mimeType] to an edited base name. */
+fun reapplyExtension(
+    name: String,
+    mimeType: String,
+    extensionForMimeType: (String) -> String?,
+): String {
+    val extension = extensionForMimeType(mimeType) ?: return name
+    return "$name.$extension"
+}
 
 /**
  * Renames [file] to [newName] inside its own directory.

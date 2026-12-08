@@ -53,7 +53,11 @@ import com.sovereign.filemanager.FileBrowserViewModel
 import com.sovereign.filemanager.FileEntry
 import com.sovereign.filemanager.SafGrant
 import com.sovereign.filemanager.SortOrder
+import com.sovereign.filemanager.extensionForMimeType
 import com.sovereign.filemanager.formatFileSize
+import com.sovereign.filemanager.mimeTypeForExtension
+import com.sovereign.filemanager.reapplyExtension
+import com.sovereign.filemanager.stripExtensionForEdit
 import com.sovereign.filemanager.R
 import java.time.Instant
 import java.time.ZoneId
@@ -337,21 +341,49 @@ fun FileBrowserScreen(
     }
 
     renameTarget?.let { entry ->
-        var newName by remember(entry) { mutableStateOf(entry.name) }
+        // REA pass 2 (AnExplorer RenameFragment + FileUtils, Apache-2.0):
+        // files are edited without their extension and the extension is
+        // re-applied on save, but only when the extension's MIME matches
+        // the file's MIME exactly. Directories are edited whole.
+        // Unknown MIME types fall through unchanged (old behaviour).
+        val mimeType = remember(entry) {
+            if (entry.isDirectory) null
+            else mimeTypeForExtension(entry.extension)
+        }
+        val editableName = remember(entry) {
+            if (entry.isDirectory || mimeType == null) entry.name
+            else stripExtensionForEdit(entry.name, mimeType, ::mimeTypeForExtension)
+        }
+        val extensionKept = editableName != entry.name
+        var newName by remember(entry) { mutableStateOf(editableName) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(stringResource(R.string.rename_label)) },
             text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(stringResource(R.string.new_name_label)) },
-                    singleLine = true,
-                )
+                Column {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text(stringResource(R.string.new_name_label)) },
+                        singleLine = true,
+                    )
+                    if (extensionKept) {
+                        Text(
+                            text = stringResource(
+                                R.string.rename_extension_kept, entry.extension,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.rename(entry, newName)
+                    val finalName = if (entry.isDirectory || mimeType == null) newName
+                    else reapplyExtension(newName, mimeType, ::extensionForMimeType)
+                    viewModel.rename(entry, finalName)
                     renameTarget = null
                 }) { Text(stringResource(R.string.confirm_label)) }
             },
