@@ -85,3 +85,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/on_device_ai_local_llms_complete_10_pack_masterbook.pdf` — "00 - On-Device AI & Local LLMs Complete 10-Pack Masterbook (24 Pages).pdf", 24 pages, md5 `11ea26d4268c0cd3dd56bea8ccee759d`, Drive modified 2026-12-05
 - **Fit:** D3 context only. P1 GGUF/quantization/RAM math, P2 runtimes/Android JNI, P8 offline model delivery / SHA-256 / storage hygiene, P5 NDK llama.cpp/thermal/OOM.
 - **Corrections / overrides:** **Authority note: this book does NOT document the shared GGUF store path.** `SPEC.md` D2 + blueprint §5 are authoritative (`Documents/.Sovereign_GGUFs`); do not "correct" the repo from this book.
+
+## Android Graphics — Filament, Lottie & Compose Canvas — 10-pack masterbook
+
+- **Drive source:** "Android Graphics — Filament, Lottie & Compose Canvas" — https://drive.google.com/drive/folders/1vS1M-Z3UaqHlfYe51CmOpHUFCMe7UZd6
+- **Placed file:** `docs/handbooks/android_graphics_complete_10_pack_masterbook.pdf` — "00 - Android Graphics, Filament, Lottie & JankStats Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `1513be7e4c0964b826032f74c743109e`, Drive modified 2026-12-05
+- **Fit:** Pack 2 Lottie & dotLottie in Jetpack Compose (the splash Layer-3 launch-composable reference — PR #14 follow-up), Pack 3 Compose Canvas/DrawScope/AGSL, Pack 1 Filament/.filamat PBR, Pack 4 JankStats/FrameMetrics. Placed as the 10-pack from the box-set expansion. 13th set per the 8 Dec check-in (splash Layer 3 needs the Lottie reference); the 6 Dec audit had marked this set not relevant before the splash brief landed.
+- **Corrections / overrides:** None found at title level.
