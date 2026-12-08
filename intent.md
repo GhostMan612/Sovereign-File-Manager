@@ -55,7 +55,10 @@ offline-first. Nothing ships on a claim the gates did not prove.
   privacy policy specifically for this declaration. Side-load/F-Droid
   first; declaration owed before any Play release. Decided 6 Dec 2026.
   The Pack 11 addendum (Play Billing v1.1, PR #16) carries the D5
-  material — whether D5 is closed is Glenn's call, not this file's.
+  material. Closed by Glenn 8 Dec 2026 ~11:53 CST (fresh
+  re-verification 4/4 checks PASS). Follow-ups: walkthrough video
+  optional at submission time; manifest scoping (flavor-gate) owed
+  before any Play submission.
 - **D6 — package stays `com.sovereign.filemanager`; display name
   "Sovereign FileManager".** ("Sovereign-FileManager" is not a valid
   applicationId.) Decided 6 Dec 2026.

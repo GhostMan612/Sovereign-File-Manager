@@ -27,6 +27,11 @@ is the snapshot until one is placed.
 - CI: none. `.github/workflows` 404. 0 check runs on every head.
 - Branches: 28 total — `main` + 27 PR branches, one per open PR. No
   orphan branches, no stale branches.
+- D5 CLOSED by Glenn 8 Dec 2026 ~11:53 CST (basis: fresh
+  re-verification 08:10 CST, 4/4 checks PASS against live state).
+  Follow-ups, not blockers: walkthrough video optional at submission
+  time (Google's page never mentions one); manifest scoping
+  (flavor-gate the permission) owed before any Play submission.
 
 ## Test counts (verified)
 
@@ -93,12 +98,6 @@ is the snapshot until one is placed.
 - **Trash design** — default-on size-capped bin vs 30-day DB-backed
   trash vs none (pass-2 findings).
 - **Shizuku as a third access path** — adopt or not.
-- **D5 — confirm closed via the Pack 11 addendum.** The v1.1 master
-  in PR #16 contains the D5 material; two deltas are NOT decided:
-  (i) the book lists a walkthrough video, the blueprint says Google's
-  page does not require one; (ii) the book says declare the permission
-  only in submitting flavors, the manifest declares it in the base
-  manifest. Glenn has NOT confirmed D5 closed.
 - **Stack decision A — `FileEntry.isArchive` semantics.** The stack
   defines the union (`!isDirectory && (extension == "zip" ||
   FLAG_ARCHIVE set)`); needs Glenn's confirmation (flag-only vs
