@@ -81,7 +81,7 @@ class FileBrowserViewModel : ViewModel() {
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             val entries = withContext(Dispatchers.IO) {
-                FileRepository.listLocalDirectory(dir, _state.value.sortOrder)
+                FileRepository.listLocalDirectory(dir, _state.value.sortOrder, _state.value.showHidden)
             }
             _state.update {
                 it.copy(
@@ -108,6 +108,7 @@ class FileBrowserViewModel : ViewModel() {
                     treeUri,
                     displayPath,
                     _state.value.sortOrder,
+                    _state.value.showHidden,
                 )
             }
             _state.update {
@@ -246,8 +247,31 @@ class FileBrowserViewModel : ViewModel() {
         _state.update { it.copy(query = query) }
     }
 
-    fun toggleShowHidden() {
+    /** Flips `showHidden`; returns the new value so the caller can persist it. */
+    fun toggleShowHidden(): Boolean {
         _state.update { it.copy(showHidden = !it.showHidden) }
+        // Turning hidden files ON needs a reload: the listing-time filter
+        // dropped the dot-prefixed entries, so they are not in `entries`
+        // to be un-hidden by the UI filter alone. Turning OFF needs no
+        // reload — the UI filter hides them immediately. SAF listings are
+        // re-driven by MainActivity, so reload() is a local-only no-op there.
+        if (_state.value.showHidden) reload()
+        return _state.value.showHidden
+    }
+
+    /**
+     * REA pass 2 (AnExplorer, `1hakr/AnExplorer` @ `e856926`, Apache-2.0):
+     * `showHidden` is a persistent setting upstream
+     * (`provider/ExternalStorageProvider.updateSettings()` reads it from
+     * settings on every listing), default off. Ours was transient — lost on
+     * every process death. MainActivity now restores it at launch and
+     * persists each toggle; the ViewModel itself stays Context-free.
+     * Turning hidden files ON reloads a local listing so the dot-prefixed
+     * entries (dropped at listing time) come back; a SAF listing picks the
+     * change up on its next load (MainActivity re-drives SAF listings).
+     */
+    fun setShowHidden(showHidden: Boolean) {
+        _state.update { it.copy(showHidden = showHidden) }
     }
 
     fun rename(entry: FileEntry, newName: String) {

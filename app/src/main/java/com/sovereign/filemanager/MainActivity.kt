@@ -90,8 +90,20 @@ class MainActivity : ComponentActivity() {
                     pendingSafOp = entry to move
                     openTreeLauncher.launch(null)
                 },
+                onToggleShowHidden = {
+                    val showHidden = viewModel.toggleShowHidden()
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .edit().putBoolean(PREF_SHOW_HIDDEN, showHidden).apply()
+                },
             )
         }
+        // REA pass 2 (AnExplorer): `showHidden` persists across launches,
+        // default off. Restore before the first load so the first listing
+        // already applies the listing-time filter.
+        viewModel.setShowHidden(
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(PREF_SHOW_HIDDEN, false),
+        )
         val startDir = File(FileBrowserViewModel.DEFAULT_START_DIR)
         if (startDir.canRead()) {
             viewModel.loadDirectory(startDir)
@@ -168,5 +180,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val PREFS_NAME = "sovereign_filemanager_prefs"
         private const val PREF_TRIAL_FIRST_RUN_MS = "pro_trial_first_run_ms"
+        /** REA pass 2: persisted `showHidden`, default off. */
+        private const val PREF_SHOW_HIDDEN = "show_hidden"
     }
 }

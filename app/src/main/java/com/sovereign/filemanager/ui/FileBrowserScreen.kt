@@ -95,6 +95,8 @@ fun FileBrowserScreen(
     /** WO-002: re-open a previously granted SAF folder (no re-pick). */
     onOpenSafGrant: (SafGrant) -> Unit,
     onCopyOrMoveToSaf: (FileEntry, Boolean) -> Unit,
+    /** REA pass 2: toggle + persist `showHidden` (MainActivity owns the pref). */
+    onToggleShowHidden: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -142,7 +144,7 @@ fun FileBrowserScreen(
                                 )
                             },
                             onClick = {
-                                viewModel.toggleShowHidden()
+                                onToggleShowHidden()
                                 sortMenuOpen = false
                             },
                         )

@@ -21,14 +21,25 @@ object SafRepository {
         lastModifiedEpochMs = doc.lastModified(),
     )
 
-    /** Lists a SAF tree root's children. Empty list when unreadable. */
+    /**
+     * Lists a SAF tree root's children. Empty list when unreadable.
+     *
+     * Dot-prefix filtering mirrors [FileRepository.listLocalDirectory] and
+     * upstream `provider/ExternalStorageProvider.java` (`1hakr/AnExplorer`
+     * @ `e856926`, Apache-2.0): with [showHidden] false, dot-prefixed
+     * entries are dropped at listing time.
+     */
     fun listSafDirectory(
         context: Context,
         treeUri: Uri,
         treePath: String,
         order: SortOrder = SortOrder.NAME_ASC,
+        showHidden: Boolean = false,
     ): List<FileEntry> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        return root.listFiles().map { toEntry(it, treePath) }.sortedByOrder(order)
+        return root.listFiles()
+            .filter { showHidden || !(it.name ?: "").startsWith(".") }
+            .map { toEntry(it, treePath) }
+            .sortedByOrder(order)
     }
 }
