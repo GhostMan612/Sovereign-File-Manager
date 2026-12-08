@@ -50,3 +50,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/metered_ai_proxy_trial_guardrails_complete_10_pack_masterbook.pdf` — "00_Metered_AI_Proxy_Trial_Guardrails_Audio_FinOps_Complete_10_Pack_Masterbook.pdf", 11 pages, md5 `f65806e8acbd768e2382828780be588d`, Drive modified 2026-12-07
 - **Fit:** P2 Ten-Day Trial & Entitlement State Machine (`FREE_READER → TRIAL_ACTIVE → PREMIUM_SUB → GRACE/EXPIRED` — maps to D1 exactly), P3 Play Billing/RTDN webhook verification, P4 trial-abuse prevention + Play Integrity.
 - **Corrections / overrides:** The book assumes a **server clock** and Play free-trial offers; this repo's trial is the on-device `TrialClock` (pure-JVM, first-run epoch, no server) — leave the server parts out.
+
+## Git & GitHub Actions CI-CD — 10-pack masterbook
+
+- **Drive source:** "Git & GitHub Actions CI-CD" — https://drive.google.com/drive/folders/1y8gyAXj3V853N3rt7jC6aTOmfOits8Dh
+- **Placed file:** `docs/handbooks/git_github_actions_ci_cd_complete_10_pack_masterbook_v1_1.pdf` — "00 - Master Git & GitHub Actions CI-CD Handbook (10-Pack Complete Edition v1.1).pdf", 20 pages, md5 `9c15679d3dc4001dbda83037da31b947`, Drive modified 2026-12-07
+- **Fit:** P2 workflows/matrix/caching, P3 security/OIDC/releases, P5 40-char SHA pinning, P6 release engineering/checksums/attestations, P8 rulesets/CODEOWNERS/PR hygiene.
+- **Corrections / overrides:** Placed version is **v1.1 (20 pages, Drive 2026-12-07)** — supersedes the box-set 20-page master the 6 Dec audit recorded (audit rule: take the newer combined file). P8's draft-PR lifecycle command chains the branch delete after the merge — that violates Glenn's rule (verify the merge commit on main first, delete as a separate step). The book itself states the workflow-scope token limit — keep that. The CI workflow itself is still owed (token 403 on workflow files — Glenn's browser step).
