@@ -22,3 +22,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/android_gradle_kts_ndk_16kb_complete_10_pack_masterbook.pdf` — "00 - Android Gradle KTS, NDK & 16 KB Compliance Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `3386c59896c9d060942c4e79aba9ab60`, Drive modified 2026-12-05
 - **Fit:** P1 version catalogs & lifecycle, P2 build types / product flavors / dual-edition apps (the exact D1 shape), P3 BOMs/KSP/convention plugins, P4 R8/ProGuard, P6 16 KB compliance, P7 APK/AAB signing & bundletool, P9 GitHub Actions Android CI/CD + 16 KB gates + Play tracks.
 - **Corrections / overrides:** P2 prints `applicationIdSuffix = ".free"` for the free flavor — this repo's free flavor uses the base applicationId with **no** suffix; Pro takes `.pro`. Pin the repo's convention. P9's CI workflow is the shape for the owed `.github/workflows/*` file (Glenn's browser step).
+
+## Multimedia Tagging, Android MediaStore, FFmpeg & Whisper — 10-pack masterbook
+
+- **Drive source:** "Multimedia Tagging, Android MediaStore, FFmpeg & Whisper" — https://drive.google.com/drive/folders/1Zu3gtx8CNYXHkHQ7yteaRc94vykRB0uS
+- **Placed file:** `docs/handbooks/multimedia_mediastore_ffmpeg_whisper_complete_10_pack_masterbook.pdf` — "00_Multimedia_MediaStore_FFmpeg_Whisper_Complete_10_Pack_Masterbook.pdf", 12 pages, md5 `75da5188f0afce65cd31ae10231ac05b`, Drive modified 2026-12-05
+- **Fit:** P3 Android Scoped Storage & MediaStore, P4 thumbnails/`loadThumbnail` (WO-006 previews), P2 EXIF/XMP/IPTC, P7 cancellable JNI / model delivery.
+- **Corrections / overrides:** **P3's "Avoid MANAGE_EXTERNAL_STORAGE" is written for media-tagging apps. For THIS repo D5 decides the opposite — file managers are a permitted use with a Declaration Form + approval.** Do not let a future builder "fix" D5 from this book. P3's MediaStore/`createWriteRequest` + SAF-tree guidance stands.
