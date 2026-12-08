@@ -59,6 +59,9 @@ class MainActivity : ComponentActivity() {
             // Some providers refuse persistable grants; the one-shot grant
             // still lets this session browse the tree.
         }
+        // WO-002: the fresh grant joins the re-derived list, so it is
+        // re-openable without re-picking after the next restart.
+        viewModel.setSafGrants(SafGrantRehydration.rehydrate(this))
         val pending = pendingSafOp
         if (pending != null) {
             pendingSafOp = null
@@ -82,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 onOpenAllFilesSettings = ::openAllFilesSettings,
                 onOpenFolder = { openTreeLauncher.launch(null) },
                 onOpenGgufStore = { viewModel.openGgufStore() },
+                onOpenSafGrant = { grant -> viewModel.openSafGrant(this, grant) },
                 onCopyOrMoveToSaf = { entry, move ->
                     pendingSafOp = entry to move
                     openTreeLauncher.launch(null)
@@ -94,6 +98,10 @@ class MainActivity : ComponentActivity() {
         } else if (!hasStoragePermission()) {
             requestStoragePermissions()
         }
+        // WO-002: re-derive persisted SAF grants at launch — no stored
+        // table. Grants the user picked in an earlier session re-appear as
+        // re-openable folders (AnExplorer SAFManager precedent).
+        viewModel.setSafGrants(SafGrantRehydration.rehydrate(this))
         // Otherwise: start dir unreadable but permissions already granted
         // (e.g. scoped storage on API 30+). The UI banner offers the SAF
         // picker / all-files settings; nothing is forced here.

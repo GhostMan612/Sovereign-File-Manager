@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 enum class BrowseSource {
     LOCAL,
     SAF_TREE,
+    /** Browsing inside a ZIP archive (WO-004); see [BrowserUiState.archivePath]. */
+    ARCHIVE,
 }
 
 data class BrowserUiState(
@@ -32,6 +34,20 @@ data class BrowserUiState(
     /** Last operation failure, shown once as a snackbar/dialog by the UI. */
     val error: String? = null,
     val showHidden: Boolean = false,
+    /**
+     * Persisted SAF tree grants, re-derived at launch (WO-002, no stored
+     * table — see [SafGrantRehydration]). The UI offers them as re-openable
+     * folders so the user does not have to re-pick after every restart.
+     */
+    val safGrants: List<SafGrant> = emptyList(),
+    /**
+     * WO-004: while [source] is [BrowseSource.ARCHIVE], the archive file
+     * being browsed (absolute local path) and the directory inside it
+     * (`""` = archive root, otherwise a `/`-joined path, no trailing
+     * slash). Null / empty outside archive browsing.
+     */
+    val archivePath: String? = null,
+    val archiveDir: String = "",
 ) {
     /** Entries after sort + query filter + hidden-file filter. */
     val visibleEntries: List<FileEntry>
@@ -57,6 +73,9 @@ class FileBrowserViewModel : ViewModel() {
     private var safTreeUri: Uri? = null
     private var safTreePath: String = ""
 
+    /** WO-004: LRU cache of opened ZIP archives (max 4, upstream constant). */
+    private val archiveCache = ArchiveCache()
+
     fun loadDirectory(dir: File) {
         safTreeUri = null
         _state.update { it.copy(isLoading = true, error = null) }
@@ -71,6 +90,8 @@ class FileBrowserViewModel : ViewModel() {
                     source = BrowseSource.LOCAL,
                     canGoUp = parentPathOf(dir.absolutePath) != null,
                     isLoading = false,
+                    archivePath = null,
+                    archiveDir = "",
                 )
             }
         }
@@ -96,6 +117,8 @@ class FileBrowserViewModel : ViewModel() {
                     source = BrowseSource.SAF_TREE,
                     canGoUp = false, // SAF tree root has no parent inside the grant
                     isLoading = false,
+                    archivePath = null,
+                    archiveDir = "",
                 )
             }
         }
@@ -108,12 +131,87 @@ class FileBrowserViewModel : ViewModel() {
             // Uri permission). Nothing to refresh from here.
             return
         }
+        if (current.source == BrowseSource.ARCHIVE) {
+            // Re-listing re-opens through the cache, whose staleness check
+            // re-opens the archive if the file changed on disk.
+            val archiveFile = current.archivePath?.let(::File) ?: return
+            loadArchiveDir(archiveFile, current.archiveDir)
+            return
+        }
         loadDirectory(File(current.currentPath))
     }
 
+    /**
+     * WO-004: lists [dirPath] inside [archiveFile] (`""` = archive root).
+     * The [ArchiveCache] opens the archive lazily and re-opens it when the
+     * file changed; a corrupt/unreadable archive surfaces as an error.
+     */
+    private fun loadArchiveDir(archiveFile: File, dirPath: String) {
+        _state.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    archiveCache.getOrOpen(archiveFile)
+                        .listChildren(dirPath, _state.value.sortOrder)
+                }
+            }
+            result.onSuccess { entries ->
+                _state.update {
+                    it.copy(
+                        currentPath = archiveDisplayPath(archiveFile, dirPath),
+                        entries = entries,
+                        source = BrowseSource.ARCHIVE,
+                        canGoUp = true,
+                        isLoading = false,
+                        archivePath = archiveFile.absolutePath,
+                        archiveDir = dirPath,
+                    )
+                }
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Cannot open archive: ${e.message ?: e.javaClass.simpleName}",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Display path for archive browsing: `/path/to.zip!/inner/dir`. */
+    private fun archiveDisplayPath(archiveFile: File, dirPath: String): String =
+        archiveFile.absolutePath + "!/" + dirPath
+
     fun navigateTo(entry: FileEntry) {
+        val current = _state.value
+        // WO-004: an archive opens for browsing like a directory — local
+        // archives only (a SAF entry has no java.io.File; SAF archives are
+        // a later WO). An archive inside an archive is refused explicitly.
+        if (entry.isArchive) {
+            if (current.source == BrowseSource.ARCHIVE) {
+                _state.update { it.copy(error = "Nested archives are not supported.") }
+                return
+            }
+            if (current.source == BrowseSource.SAF_TREE) {
+                _state.update { it.copy(error = "Browsing archives inside a SAF folder is a later WO.") }
+                return
+            }
+            loadArchiveDir(File(entry.path), "")
+            return
+        }
         if (!entry.isDirectory) return
-        if (_state.value.source == BrowseSource.SAF_TREE) {
+        if (current.source == BrowseSource.ARCHIVE) {
+            // In-archive directory: the entry path is an archive id —
+            // split it back to archive file + in-archive path.
+            val parsed = parseArchiveId(entry.path)
+            if (parsed?.entryPath == null) {
+                _state.update { it.copy(error = "Cannot resolve archive entry: ${entry.path}") }
+                return
+            }
+            loadArchiveDir(File(parsed.archivePath), parsed.entryPath)
+            return
+        }
+        if (current.source == BrowseSource.SAF_TREE) {
             // WO-001: SAF navigation stays at the picked root; descending into
             // SAF subfolders is WO-002 (tree-grant navigation). Local works now.
             _state.update { it.copy(error = "SAF subfolder navigation lands in WO-002.") }
@@ -124,6 +222,17 @@ class FileBrowserViewModel : ViewModel() {
 
     fun navigateUp() {
         val current = _state.value
+        if (current.source == BrowseSource.ARCHIVE) {
+            val archiveFile = current.archivePath?.let(::File) ?: return
+            if (current.archiveDir.isNotEmpty()) {
+                // Parent directory inside the archive ("a/b" -> "a", "a" -> root).
+                loadArchiveDir(archiveFile, current.archiveDir.substringBeforeLast('/', ""))
+            } else {
+                // Archive root: back to the local folder holding the file.
+                loadDirectory(archiveFile.parentFile ?: File(DEFAULT_START_DIR))
+            }
+            return
+        }
         if (current.source == BrowseSource.SAF_TREE) return
         val parent = parentPathOf(current.currentPath) ?: return
         loadDirectory(File(parent))
@@ -197,6 +306,32 @@ class FileBrowserViewModel : ViewModel() {
         }
     }
 
+    /**
+     * WO-004: extracts a local ZIP archive into a sibling folder named
+     * after the archive without its extension (`photos.zip` ->
+     * `photos/`). The extractor is fail-closed: a single unsafe entry or
+     * an existing destination folder fails the whole extraction and
+     * nothing is written. Local listings only — SAF archives are a later
+     * WO, and archives inside archives are refused.
+     */
+    fun extractArchive(entry: FileEntry) {
+        if (!entry.isArchive || _state.value.source != BrowseSource.LOCAL) {
+            _state.update { it.copy(error = "Only local ZIP archives can be extracted.") }
+            return
+        }
+        val archiveFile = File(entry.path)
+        val destDir = File(archiveFile.parentFile, archiveFile.nameWithoutExtension)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ArchiveExtractor.extractArchive(archiveFile, destDir)
+            }
+            when (result) {
+                FileOpResult.Success -> reload()
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
+    }
+
     /** Copies/moves a local entry into a local destination folder. */
     fun copyOrMoveLocal(entry: FileEntry, destDir: File, move: Boolean) {
         if (isSafListing()) {
@@ -217,6 +352,25 @@ class FileBrowserViewModel : ViewModel() {
 
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    /**
+     * WO-002: replaces the re-derived grant list (from MainActivity, which
+     * owns the `ContentResolver`). Called on launch and after every new
+     * tree pick; the grants are never stored by us.
+     */
+    fun setSafGrants(grants: List<SafGrant>) {
+        _state.update { it.copy(safGrants = grants) }
+    }
+
+    /**
+     * WO-002: re-opens a previously granted SAF tree without re-picking.
+     * The grant's Uri is already persisted, so this is just [loadSafTree]
+     * with the stored Uri; the display name falls back to the tree
+     * document id when the provider gives none.
+     */
+    fun openSafGrant(context: Context, grant: SafGrant) {
+        loadSafTree(context, SafGrantRehydration.parseGrantUri(grant), grant.displayName ?: grant.treeDocumentId)
     }
 
     /**
