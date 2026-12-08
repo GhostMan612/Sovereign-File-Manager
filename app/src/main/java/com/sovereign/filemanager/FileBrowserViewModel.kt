@@ -32,6 +32,12 @@ data class BrowserUiState(
     /** Last operation failure, shown once as a snackbar/dialog by the UI. */
     val error: String? = null,
     val showHidden: Boolean = false,
+    /**
+     * Persisted SAF tree grants, re-derived at launch (WO-002, no stored
+     * table — see [SafGrantRehydration]). The UI offers them as re-openable
+     * folders so the user does not have to re-pick after every restart.
+     */
+    val safGrants: List<SafGrant> = emptyList(),
 ) {
     /** Entries after sort + query filter + hidden-file filter. */
     val visibleEntries: List<FileEntry>
@@ -217,6 +223,25 @@ class FileBrowserViewModel : ViewModel() {
 
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    /**
+     * WO-002: replaces the re-derived grant list (from MainActivity, which
+     * owns the `ContentResolver`). Called on launch and after every new
+     * tree pick; the grants are never stored by us.
+     */
+    fun setSafGrants(grants: List<SafGrant>) {
+        _state.update { it.copy(safGrants = grants) }
+    }
+
+    /**
+     * WO-002: re-opens a previously granted SAF tree without re-picking.
+     * The grant's Uri is already persisted, so this is just [loadSafTree]
+     * with the stored Uri; the display name falls back to the tree
+     * document id when the provider gives none.
+     */
+    fun openSafGrant(context: Context, grant: SafGrant) {
+        loadSafTree(context, SafGrantRehydration.parseGrantUri(grant), grant.displayName ?: grant.treeDocumentId)
     }
 
     /**
