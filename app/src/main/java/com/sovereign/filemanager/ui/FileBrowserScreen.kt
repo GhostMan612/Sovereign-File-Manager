@@ -1,0 +1,385 @@
+package com.sovereign.filemanager.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.sovereign.filemanager.BrowseSource
+import com.sovereign.filemanager.FileBrowserViewModel
+import com.sovereign.filemanager.FileEntry
+import com.sovereign.filemanager.SortOrder
+import com.sovereign.filemanager.formatFileSize
+import com.sovereign.filemanager.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * The WO-001 browser: one screen, no navigation graph yet.
+ *
+ * - Lists the current directory (directories first, then [SortOrder]).
+ * - Search field filters by name; sort menu switches [SortOrder].
+ * - Tap a folder to enter it, back arrow to go up.
+ * - Tap a file for a details dialog: rename / delete / copy-to / move-to.
+ * - Copy/move destination is a SAF folder picked in MainActivity.
+ * - When the start dir is unreadable, a banner offers the SAF picker and
+ *   the all-files-access Settings screen instead of a blank list.
+ * - D1: shows the Pro-trial indicator (free flavor only).
+ * - D3: an "AI model folder" button jumps to the shared GGUF store
+ *   (`/storage/emulated/0/Documents/.Sovereign_GGUFs`) as an ordinary folder,
+ *   visible without turning on hidden files.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FileBrowserScreen(
+    viewModel: FileBrowserViewModel,
+    hasBroadAccess: Boolean,
+    /** D1: honest Pro-trial indicator text from MainActivity; null in pro. */
+    trialLabel: String?,
+    onRequestPermissions: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenFolder: () -> Unit,
+    /** D3: jump to the shared GGUF store (browse-only). */
+    onOpenGgufStore: () -> Unit,
+    onCopyOrMoveToSaf: (FileEntry, Boolean) -> Unit,
+) {
+    val state by viewModel.state.collectAsState()
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<FileEntry?>(null) }
+    var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(state.currentPath) },
+                navigationIcon = {
+                    if (state.canGoUp) {
+                        IconButton(onClick = { viewModel.navigateUp() }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Up")
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { searchOpen = !searchOpen }) {
+                        Icon(Icons.Filled.Search, contentDescription = "Search")
+                    }
+                    IconButton(onClick = { sortMenuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Sort")
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuOpen,
+                        onDismissRequest = { sortMenuOpen = false },
+                    ) {
+                        for (order in SortOrder.entries) {
+                            DropdownMenuItem(
+                                text = { Text(sortLabel(order)) },
+                                onClick = {
+                                    viewModel.setSortOrder(order)
+                                    sortMenuOpen = false
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.showHidden) "Hide hidden files"
+                                    else "Show hidden files",
+                                )
+                            },
+                            onClick = {
+                                viewModel.toggleShowHidden()
+                                sortMenuOpen = false
+                            },
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 8.dp),
+        ) {
+            // D1: visible Pro-trial indicator (free flavor only; null in pro).
+            // Honest label only — no purchase is verified anywhere in this build.
+            trialLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (!hasBroadAccess && state.entries.isEmpty() && !state.isLoading) {
+                Text(
+                    text = stringResource(R.string.permission_banner),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onRequestPermissions) { Text("Grant media access") }
+                    Button(onClick = onOpenFolder) {
+                        Text(stringResource(R.string.open_folder_label))
+                    }
+                    Button(onClick = onOpenAllFilesSettings) {
+                        Text(stringResource(R.string.all_files_label))
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onOpenFolder) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.open_folder_label))
+                    }
+                    // D3: browse-only shortcut to the shared GGUF store.
+                    // Visible without turning on hidden files; the folder
+                    // itself stays browsable as an ordinary folder too.
+                    Button(onClick = onOpenGgufStore) {
+                        Icon(Icons.Filled.Folder, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.gguf_store_label))
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (searchOpen) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = { viewModel.setQuery(it) },
+                    label = { Text(stringResource(R.string.search_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (state.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            } else if (state.visibleEntries.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.empty_folder),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            } else {
+                Text(
+                    text = "${state.visibleEntries.size} items" +
+                        if (state.source == BrowseSource.SAF_TREE) " (SAF folder)" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(state.visibleEntries, key = { it.path }) { entry ->
+                        FileRow(
+                            entry = entry,
+                            onOpen = {
+                                if (entry.isDirectory) viewModel.navigateTo(entry)
+                                else selected = entry
+                            },
+                            onDetails = { selected = entry },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    state.error?.let { error ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearError() },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearError() }) {
+                    Text(stringResource(R.string.confirm_label))
+                }
+            },
+            text = { Text(error) },
+        )
+    }
+
+    selected?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(entry.name) },
+            text = { Text(entryDetails(entry)) },
+            confirmButton = {
+                TextButton(onClick = { selected = null }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+            dismissButton = {
+                Column {
+                    Row {
+                        TextButton(onClick = { renameTarget = entry; selected = null }) {
+                            Icon(Icons.Filled.Edit, contentDescription = null)
+                            Text(stringResource(R.string.rename_label))
+                        }
+                        TextButton(onClick = { deleteTarget = entry; selected = null }) {
+                            Icon(Icons.Filled.Delete, contentDescription = null)
+                            Text(stringResource(R.string.delete_label))
+                        }
+                    }
+                    Row {
+                        TextButton(onClick = {
+                            onCopyOrMoveToSaf(entry, false)
+                            selected = null
+                        }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                            Text(stringResource(R.string.copy_to_label))
+                        }
+                        TextButton(onClick = {
+                            onCopyOrMoveToSaf(entry, true)
+                            selected = null
+                        }) {
+                            Icon(Icons.Filled.DriveFileMove, contentDescription = null)
+                            Text(stringResource(R.string.move_to_label))
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    renameTarget?.let { entry ->
+        var newName by remember(entry) { mutableStateOf(entry.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text(stringResource(R.string.rename_label)) },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text(stringResource(R.string.new_name_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.rename(entry, newName)
+                    renameTarget = null
+                }) { Text(stringResource(R.string.confirm_label)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+        )
+    }
+
+    deleteTarget?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.delete_label)) },
+            text = { Text(stringResource(R.string.delete_confirm, entry.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(entry)
+                    deleteTarget = null
+                }) { Text(stringResource(R.string.confirm_label)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FileRow(
+    entry: FileEntry,
+    onOpen: () -> Unit,
+    onDetails: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (entry.isDirectory) Icons.Filled.Folder
+            else Icons.Filled.InsertDriveFile,
+            contentDescription = if (entry.isDirectory) "Folder" else "File",
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = entry.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = entryDetails(entry),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDetails) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Details")
+        }
+    }
+}
+
+private fun entryDetails(entry: FileEntry): String {
+    val date = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(entry.lastModifiedEpochMs))
+    return if (entry.isDirectory) date else "${formatFileSize(entry.sizeBytes)}  •  $date"
+}
+
+private fun sortLabel(order: SortOrder): String = when (order) {
+    SortOrder.NAME_ASC -> "Name (A–Z)"
+    SortOrder.NAME_DESC -> "Name (Z–A)"
+    SortOrder.SIZE_ASC -> "Size (small first)"
+    SortOrder.SIZE_DESC -> "Size (large first)"
+    SortOrder.DATE_NEWEST -> "Newest first"
+    SortOrder.DATE_OLDEST -> "Oldest first"
+}
