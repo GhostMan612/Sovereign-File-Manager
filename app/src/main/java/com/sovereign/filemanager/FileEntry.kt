@@ -1,5 +1,6 @@
 package com.sovereign.filemanager
 
+import java.text.Collator
 import java.util.Locale
 
 /**
@@ -10,6 +11,26 @@ import java.util.Locale
  * deliberately carries no `java.io.File` / `DocumentFile` handle: the UI layer
  * resolves an entry back to a path through [FileRepository], so the same model
  * serves local (`java.io.File`) and SAF (`DocumentFile`) listings.
+ *
+ * REA pass 2 (AnExplorer) attribution
+ * -----------------------------------
+ * The name comparator below (`DIR_PREFIX`, [compareNamesNullable]) is a
+ * Kotlin port of `dev.dworks.apps.anexplorer.model.DocumentInfo`
+ * (`compareToIgnoreCaseNullable`, `DIR_PREFIX`) and the sort it feeds in
+ * `dev.dworks.apps.anexplorer.cursor.SortingCursorWrapper`, from AnExplorer
+ * (https://github.com/1hakr/AnExplorer, master commit `e856926`),
+ * Apache License 2.0 (AOSP 2013-derived). Both upstream files carry the
+ * Apache-2.0 header; checked file-by-file at lift time.
+ *
+ * Port notes: upstream sorts names ascending, size/date descending
+ * (hardcoded). That direction is NOT copied — direction stays explicit in
+ * [SortOrder] (`SIZE_ASC` vs `SIZE_DESC`, etc.). Upstream shares one static
+ * `Collator` under a class lock; the port builds a fresh `Collator` per
+ * comparison instead (`Collator` is not thread-safe and a per-call instance
+ * is cheaper than a lock for a file list). The outer directories-first
+ * partition in [sortedByOrder] is retained from WO-001, so behaviour is
+ * identical either way — the prefix makes the name comparator itself
+ * dirs-first, as upstream.
  */
 data class FileEntry(
     val name: String,
@@ -42,13 +63,49 @@ enum class SortOrder {
 }
 
 /**
+ * Directory marker ported from AnExplorer `DocumentInfo.DIR_PREFIX`
+ * (AOSP-derived, Apache-2.0): `'\u0001'` prefixed to a directory's sort key
+ * so directories cluster before files inside the name comparator itself.
+ * `'\u0001'` sorts before every printable character.
+ */
+const val DIR_PREFIX: Char = '\u0001'
+
+/**
+ * Port of AnExplorer `DocumentInfo.compareToIgnoreCaseNullable`: null/empty
+ * sorts first; a [DIR_PREFIX]-marked (directory) key sorts before an
+ * unmarked one; otherwise the locale `Collator` at `SECONDARY` strength
+ * decides — case-insensitive, accent-sensitive, null-tolerant.
+ */
+fun compareNamesNullable(lhs: String?, rhs: String?): Int {
+    val leftEmpty = lhs.isNullOrEmpty()
+    val rightEmpty = rhs.isNullOrEmpty()
+    if (leftEmpty && rightEmpty) return 0
+    if (leftEmpty) return -1
+    if (rightEmpty) return 1
+    val leftDir = lhs[0] == DIR_PREFIX
+    val rightDir = rhs[0] == DIR_PREFIX
+    if (leftDir && !rightDir) return -1
+    if (rightDir && !leftDir) return 1
+    return Collator.getInstance().apply { strength = Collator.SECONDARY }.compare(lhs, rhs)
+}
+
+/** Sort key for a name comparison: directories carry the [DIR_PREFIX]. */
+private fun FileEntry.nameSortKey(): String =
+    if (isDirectory) "$DIR_PREFIX$name" else name
+
+/**
  * Sorts with directories first, then the requested order.
- * Name comparison is case-insensitive so `b.txt` and `B.txt` sit together.
+ * Name comparison is locale-aware (`Collator`, `SECONDARY` strength) so
+ * `b.txt` and `B.txt` sit together. Direction is explicit in [order] —
+ * unlike upstream, size/date are not hardcoded to descending.
  */
 fun List<FileEntry>.sortedByOrder(order: SortOrder): List<FileEntry> {
+    val nameComparator = Comparator<FileEntry> { a, b ->
+        compareNamesNullable(a.nameSortKey(), b.nameSortKey())
+    }
     val valueComparator: Comparator<FileEntry> = when (order) {
-        SortOrder.NAME_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-        SortOrder.NAME_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name }
+        SortOrder.NAME_ASC -> nameComparator
+        SortOrder.NAME_DESC -> nameComparator.reversed()
         SortOrder.SIZE_ASC -> compareBy { it.sizeBytes }
         SortOrder.SIZE_DESC -> compareByDescending { it.sizeBytes }
         SortOrder.DATE_NEWEST -> compareByDescending { it.lastModifiedEpochMs }
