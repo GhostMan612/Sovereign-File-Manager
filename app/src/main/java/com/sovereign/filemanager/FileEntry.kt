@@ -31,6 +31,20 @@ import java.util.Locale
  * partition in [sortedByOrder] is retained from WO-001, so behaviour is
  * identical either way — the prefix makes the name comparator itself
  * dirs-first, as upstream.
+ *
+ * The capability bitflags below ([FileCapabilities]) and the predicate
+ * methods on [FileEntry] are a Kotlin port of
+ * `dev.dworks.apps.anexplorer.model.DocumentsContract.Document` (the
+ * `FLAG_*` constants) and `dev.dworks.apps.anexplorer.model.DocumentInfo`
+ * (the `is*Supported()` predicates), from AnExplorer
+ * (https://github.com/1hakr/AnExplorer, master commit `e856926`),
+ * Apache License 2.0 (AOSP-derived). Both upstream files carry the
+ * Apache-2.0 header; checked file-by-file at lift time.
+ *
+ * UI gating per entry (menu visibility from flags) is a follow-up — this
+ * copy only adds the flags field, the predicates, and the local-listing
+ * defaults. SAF entries carry `0` until WO-002 sets them from provider
+ * flags.
  */
 data class FileEntry(
     val name: String,
@@ -39,6 +53,11 @@ data class FileEntry(
     val isDirectory: Boolean,
     val sizeBytes: Long,
     val lastModifiedEpochMs: Long,
+    /**
+     * Capability bitflags ([FileCapabilities]); `0` when the source reports
+     * none. Defaults to `0` so existing constructors keep working.
+     */
+    val capabilities: Int = 0,
 ) {
     /** Dot-files / dot-dirs (`.Sovereign_GGUFs`, `.git`). */
     val isHidden: Boolean get() = name.startsWith(".")
@@ -50,6 +69,91 @@ data class FileEntry(
         if (dot <= 0) return ""
         return name.substring(dot + 1).lowercase(Locale.US)
     }
+
+    // -- Capability predicates (REA pass 2, AnExplorer port; see header). --
+    // Bit tests mirror upstream DocumentInfo exactly, including its quirk:
+    // isWriteSupported() tests FLAG_SUPPORTS_EDIT, not FLAG_SUPPORTS_WRITE.
+
+    val isCreateSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_DIR_SUPPORTS_CREATE != 0
+    val isThumbnailSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_THUMBNAIL != 0
+    val isDeleteSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_DELETE != 0
+    val isMoveSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_MOVE != 0
+    val isCopySupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_COPY != 0
+    val isRemoveSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_REMOVE != 0
+    val isRenameSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_RENAME != 0
+    val isArchiveSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_ARCHIVE != 0
+    val isBookmarkSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_BOOKMARK != 0
+    val isWriteSupported: Boolean
+        get() = capabilities and FileCapabilities.FLAG_SUPPORTS_EDIT != 0
+    val isArchive: Boolean
+        get() = capabilities and FileCapabilities.FLAG_ARCHIVE != 0
+    val isPartial: Boolean
+        get() = capabilities and FileCapabilities.FLAG_PARTIAL != 0
+    val isVirtualDocument: Boolean
+        get() = capabilities and FileCapabilities.FLAG_VIRTUAL_DOCUMENT != 0
+    val isGridPreferred: Boolean
+        get() = capabilities and FileCapabilities.FLAG_DIR_PREFERS_GRID != 0
+    val isGridTitlesHidden: Boolean
+        get() = capabilities and FileCapabilities.FLAG_DIR_HIDE_GRID_TITLES != 0
+
+    /** A directory or an archive is a container that can be entered. */
+    val isContainer: Boolean get() = isDirectory || isArchive
+}
+
+/**
+ * Capability bitflags for [FileEntry.capabilities], ported from AnExplorer
+ * `DocumentsContract.Document` (AOSP-derived, Apache-2.0). Bit positions
+ * match upstream exactly so a future SAF layer can pass provider flags
+ * through unchanged. Pure ints — no Android dependency.
+ */
+object FileCapabilities {
+    const val FLAG_SUPPORTS_THUMBNAIL = 1
+    const val FLAG_SUPPORTS_WRITE = 1 shl 1
+    const val FLAG_SUPPORTS_DELETE = 1 shl 2
+    const val FLAG_DIR_SUPPORTS_CREATE = 1 shl 3
+    const val FLAG_DIR_PREFERS_GRID = 1 shl 4
+    const val FLAG_DIR_PREFERS_LAST_MODIFIED = 1 shl 5
+    const val FLAG_SUPPORTS_RENAME = 1 shl 6
+    const val FLAG_SUPPORTS_COPY = 1 shl 7
+    const val FLAG_SUPPORTS_MOVE = 1 shl 8
+    const val FLAG_VIRTUAL_DOCUMENT = 1 shl 9
+    const val FLAG_SUPPORTS_REMOVE = 1 shl 10
+    const val FLAG_ARCHIVE = 1 shl 15
+    const val FLAG_PARTIAL = 1 shl 16
+    const val FLAG_DIR_HIDE_GRID_TITLES = 1 shl 17
+    const val FLAG_SUPPORTS_EDIT = 1 shl 18
+    const val FLAG_SUPPORTS_ARCHIVE = 1 shl 19
+    const val FLAG_SUPPORTS_BOOKMARK = 1 shl 20
+}
+
+/**
+ * Capabilities a plain local entry has: everything local storage can do.
+ * Directories additionally support creating children and being bookmarked.
+ * `FLAG_SUPPORTS_WRITE` is defined for future SAF use; on the local path
+ * writability is expressed by `FLAG_SUPPORTS_EDIT` (mirroring upstream's
+ * `isWriteSupported()`). No archive/virtual/partial flags: those come from
+ * a provider, not the filesystem.
+ */
+fun localCapabilities(isDirectory: Boolean): Int {
+    var flags = FileCapabilities.FLAG_SUPPORTS_DELETE or
+        FileCapabilities.FLAG_SUPPORTS_COPY or
+        FileCapabilities.FLAG_SUPPORTS_MOVE or
+        FileCapabilities.FLAG_SUPPORTS_RENAME or
+        FileCapabilities.FLAG_SUPPORTS_EDIT
+    if (isDirectory) {
+        flags = flags or FileCapabilities.FLAG_DIR_SUPPORTS_CREATE or
+            FileCapabilities.FLAG_SUPPORTS_BOOKMARK
+    }
+    return flags
 }
 
 /** Sort orders offered by the browser. Directories always sort first. */

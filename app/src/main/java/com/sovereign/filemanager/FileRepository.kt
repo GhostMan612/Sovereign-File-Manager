@@ -16,6 +16,7 @@ object FileRepository {
         isDirectory = file.isDirectory,
         sizeBytes = if (file.isDirectory) 0L else file.length(),
         lastModifiedEpochMs = file.lastModified(),
+        capabilities = localCapabilities(file.isDirectory),
     )
 
     /**
