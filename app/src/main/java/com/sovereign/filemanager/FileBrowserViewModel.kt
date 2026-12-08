@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +36,6 @@ data class BrowserUiState(
     val error: String? = null,
     val showHidden: Boolean = false,
     /**
-    /**
      * Persisted SAF tree grants, re-derived at launch (WO-002, no stored
      * table — see [SafGrantRehydration]). The UI offers them as re-openable
      * folders so the user does not have to re-pick after every restart.
@@ -59,6 +59,16 @@ data class BrowserUiState(
      * copy/move awaiting a paste. Null when nothing is staged.
      */
     val pendingOp: PendingOp? = null,
+    /**
+     * Per-row folder sizes, opt-in (default off — like upstream AnExplorer
+     * `showFolderSize`, REA pass 2 §3.4). Keyed by entry path: upstream
+     * caches by adapter position, but LazyColumn rows reorder on sort, so
+     * the Compose port keys by path and re-checks the path is still in
+     * the listing before applying each result (the stale-result guard).
+     */
+    val showFolderSizes: Boolean = false,
+    /** Folder sizes in bytes, by entry path; only filled while enabled. */
+    val folderSizes: Map<String, Long> = emptyMap(),
 ) {
     /** Entries after sort + query filter + hidden-file filter. */
     val visibleEntries: List<FileEntry>
@@ -106,6 +116,9 @@ class FileBrowserViewModel : ViewModel() {
         _state.update { it.copy(navStack = stack) }
     }
 
+    /** In-flight folder-size walk; cancelled on every reload / toggle-off. */
+    private var folderSizeJob: Job? = null
+
     fun loadDirectory(dir: File) {
         loadDirectoryInternal(dir, push = true)
     }
@@ -132,13 +145,18 @@ class FileBrowserViewModel : ViewModel() {
                 )
             }
             onNavigationChanged?.invoke(dir.absolutePath, _state.value.navStack.serialize())
+            refreshFolderSizes(entries)
         }
     }
 
     fun loadSafTree(context: Context, treeUri: Uri, displayPath: String) {
         safTreeUri = treeUri
         safTreePath = displayPath
-        _state.update { it.copy(isLoading = true, error = null) }
+        // SAF trees have no java.io.File to walk: cancel any folder-size
+        // walk and drop the local cache while browsing a SAF listing.
+        folderSizeJob?.cancel()
+        folderSizeJob = null
+        _state.update { it.copy(isLoading = true, error = null, folderSizes = emptyMap()) }
         viewModelScope.launch {
             val entries = withContext(Dispatchers.IO) {
                 SafRepository.listSafDirectory(
@@ -322,6 +340,57 @@ class FileBrowserViewModel : ViewModel() {
      */
     fun setShowHidden(showHidden: Boolean) {
         _state.update { it.copy(showHidden = showHidden) }
+    }
+
+    /**
+     * Opt-in per-row folder sizes (WO-006; REA pass 2 §3.4, AnExplorer
+     * `directory/FolderSizeAsyncTask.java` + `misc/Utils.java`). Default
+     * off, like upstream `showFolderSize`. Turning it on starts one
+     * cancellable walk per directory in the current local listing;
+     * turning it off cancels the walk and clears the cache. SAF listings
+     * are skipped: a SAF tree has no `java.io.File` to walk.
+     */
+    fun toggleShowFolderSizes() {
+        val enabled = !_state.value.showFolderSizes
+        _state.update { it.copy(showFolderSizes = enabled) }
+        if (enabled && _state.value.source == BrowseSource.LOCAL) {
+            refreshFolderSizes(_state.value.entries)
+        } else {
+            folderSizeJob?.cancel()
+            folderSizeJob = null
+            _state.update { it.copy(folderSizes = emptyMap()) }
+        }
+    }
+
+    /**
+     * Walks each directory in [entries] on Dispatchers.IO, one at a time,
+     * and records each result in [BrowserUiState.folderSizes] keyed by
+     * path. Cancellation: the previous walk is cancelled on every reload
+     * and on toggle-off, and [directorySize] aborts mid-walk when the job
+     * is cancelled (upstream `CancellationSignal` equivalent). Stale
+     * guard: a result is applied only if its path is still in the current
+     * listing — the Compose equivalent of upstream's `mSizeView.getTag()
+     * == this` check, which stops a recycled row from showing another
+     * folder's size.
+     */
+    private fun refreshFolderSizes(entries: List<FileEntry>) {
+        folderSizeJob?.cancel()
+        folderSizeJob = null
+        if (!_state.value.showFolderSizes) {
+            _state.update { it.copy(folderSizes = emptyMap()) }
+            return
+        }
+        val dirs = entries.filter { it.isDirectory }
+        if (dirs.isEmpty()) return
+        folderSizeJob = viewModelScope.launch {
+            for (entry in dirs) {
+                val size = withContext(Dispatchers.IO) {
+                    directorySize(File(entry.path)) { !isActive }
+                } ?: break // cancelled mid-walk
+                if (_state.value.entries.none { it.path == entry.path }) break
+                _state.update { it.copy(folderSizes = it.folderSizes + (entry.path to size)) }
+            }
+        }
     }
 
     fun rename(entry: FileEntry, newName: String) {

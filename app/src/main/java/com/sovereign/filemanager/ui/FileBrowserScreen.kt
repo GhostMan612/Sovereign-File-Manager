@@ -156,6 +156,20 @@ fun FileBrowserScreen(
                                 sortMenuOpen = false
                             },
                         )
+                        // WO-006 (REA pass 2 §3.4, AnExplorer FolderSizeAsyncTask):
+                        // per-row folder sizes, opt-in, default off.
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.showFolderSizes) "Hide folder sizes"
+                                    else "Show folder sizes",
+                                )
+                            },
+                            onClick = {
+                                viewModel.toggleShowFolderSizes()
+                                sortMenuOpen = false
+                            },
+                        )
                     }
                 },
             )
@@ -302,6 +316,8 @@ fun FileBrowserScreen(
                     items(state.visibleEntries, key = { it.path }) { entry ->
                         FileRow(
                             entry = entry,
+                            folderSize = state.folderSizes[entry.path],
+                            showFolderSize = state.showFolderSizes,
                             onOpen = {
                                 // WO-004: archives open for browsing like folders.
                                 if (entry.isDirectory || entry.isArchive) viewModel.navigateTo(entry)
@@ -331,7 +347,7 @@ fun FileBrowserScreen(
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(entry.name) },
-            text = { Text(entryDetails(entry)) },
+            text = { Text(entryDetails(entry, state.folderSizes[entry.path])) },
             confirmButton = {
                 TextButton(onClick = { selected = null }) {
                     Text(stringResource(R.string.cancel_label))
@@ -482,6 +498,10 @@ fun FileBrowserScreen(
 @Composable
 private fun FileRow(
     entry: FileEntry,
+    /** Computed folder size in bytes, null while still calculating. */
+    folderSize: Long?,
+    /** True while the opt-in folder-size column is enabled. */
+    showFolderSize: Boolean,
     onOpen: () -> Unit,
     onDetails: () -> Unit,
 ) {
@@ -503,7 +523,7 @@ private fun FileRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(text = entry.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = entryDetails(entry),
+                text = entryDetails(entry, folderSize, showFolderSize),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -514,11 +534,22 @@ private fun FileRow(
     }
 }
 
-private fun entryDetails(entry: FileEntry): String {
+private fun entryDetails(
+    entry: FileEntry,
+    folderSize: Long? = null,
+    showFolderSize: Boolean = false,
+): String {
     val date = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(entry.lastModifiedEpochMs))
-    return if (entry.isDirectory) date else "${formatFileSize(entry.sizeBytes)}  •  $date"
+    if (!entry.isDirectory) return "${formatFileSize(entry.sizeBytes)}  •  $date"
+    // Directories: show the computed size when known, a placeholder while
+    // the opt-in walk is still running, and just the date when off.
+    return when {
+        folderSize != null -> "${formatFileSize(folderSize)}  •  $date"
+        showFolderSize -> "…  •  $date"
+        else -> date
+    }
 }
 
 private fun sortLabel(order: SortOrder): String = when (order) {
