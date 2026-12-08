@@ -29,3 +29,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/multimedia_mediastore_ffmpeg_whisper_complete_10_pack_masterbook.pdf` — "00_Multimedia_MediaStore_FFmpeg_Whisper_Complete_10_Pack_Masterbook.pdf", 12 pages, md5 `75da5188f0afce65cd31ae10231ac05b`, Drive modified 2026-12-05
 - **Fit:** P3 Android Scoped Storage & MediaStore, P4 thumbnails/`loadThumbnail` (WO-006 previews), P2 EXIF/XMP/IPTC, P7 cancellable JNI / model delivery.
 - **Corrections / overrides:** **P3's "Avoid MANAGE_EXTERNAL_STORAGE" is written for media-tagging apps. For THIS repo D5 decides the opposite — file managers are a permitted use with a Declaration Form + approval.** Do not let a future builder "fix" D5 from this book. P3's MediaStore/`createWriteRequest` + SAF-tree guidance stands.
+
+## SQL & SQLite — 10-pack masterbook
+
+- **Drive source:** "SQL & SQLite" — https://drive.google.com/drive/folders/1iZeNpQuymw43gyPMzVvoZV8kCYu8Bu9d
+- **Placed file:** `docs/handbooks/sql_sqlite_complete_10_pack_masterbook.pdf` — "00 - SQL & SQLite Complete 10-Pack Masterbook (24 Pages).pdf", 24 pages, md5 `41dd8399ea729d8cd154718fcd97a3c4`, Drive modified 2026-12-05
+- **Fit:** P2 FTS5/JSONB/sqlite-vec (FTS5 + BM25, external-content FTS5 + sync triggers — the WO-003 search shape), P3 indexing/WAL/migrations, P5 transactions/WAL checkpointing, P8 safe migrations/live backups, P9 Android Room. Placed as the 10-pack — P9 (Android Room) only exists in the box-set expansion.
+- **Corrections / overrides:** The repo has no Room dependency yet (WO-003); the book is reference, not a directive to add Room now.
