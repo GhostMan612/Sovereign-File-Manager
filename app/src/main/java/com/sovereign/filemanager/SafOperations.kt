@@ -59,25 +59,25 @@ object SafOperations {
         FileOpResult.Success -> deleteEntry(source)
     }
 
-    /** Minimal MIME mapping for document creation; unknown types use `*/*`. */
+    /**
+     * MIME type for [name], for SAF document creation.
+     * Lookup order mirrors upstream AnExplorer `MimeTypes`
+     * (`misc/MimeTypes.java` @ `e856926`): the platform `MimeTypeMap`
+     * first, then the central [MimeTypes] table, else the all-types
+     * wildcard. The old
+     * inline `when` table now lives in [MimeTypes] (common types) plus
+     * the upstream extra table — one MIME table for the whole app.
+     * (REA pass 2 §3.4.)
+     */
     fun mimeTypeFor(name: String): String {
         val dot = name.lastIndexOf('.')
-        val ext = if (dot <= 0) "" else name.substring(dot + 1).lowercase(java.util.Locale.US)
-        return when (ext) {
-            "txt", "md", "log" -> "text/plain"
-            "json" -> "application/json"
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "mp4" -> "video/mp4"
-            "mp3" -> "audio/mpeg"
-            "ogg" -> "audio/ogg"
-            "pdf" -> "application/pdf"
-            "zip" -> "application/zip"
-            "apk" -> "application/vnd.android.package-archive"
-            else -> "*/*"
+        val ext = if (dot <= 0) "" else name.substring(dot + 1)
+        if (ext.isNotEmpty()) {
+            android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(ext.lowercase(java.util.Locale.US))
+                ?.let { return it }
         }
+        return MimeTypes.mimeTypeForFileName(name) ?: "*/*"
     }
 
     /** Resolves a SAF tree [Uri] to its [DocumentFile] root, or null. */

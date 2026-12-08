@@ -118,6 +118,27 @@ data class FileEntry(
 
     /** A directory or an archive is a container that can be entered. */
     val isContainer: Boolean get() = isDirectory || isArchive
+
+    /**
+     * MIME type from the extension via the central [MimeTypes] table; null
+     * for directories and for unknown extensions. (REA pass 2 §3.4,
+     * AnExplorer `misc/MimeTypes.java`.)
+     */
+    val mimeType: String? get() =
+        if (isDirectory) null else MimeTypes.mimeTypeForExtension(extension)
+
+    /** True for visual media (image / video / audio / APK). */
+    val isVisualMedia: Boolean get() =
+        mimeType != null && MimePredicate.mimeMatches(MimePredicate.VISUAL_MIMES, mimeType)
+
+    /**
+     * True when this entry matches a MIME [filter] (an image-prefix
+     * wildcard, the all-types wildcard, or an exact type). Directories
+     * `MimePredicate.apply`, which returns true for directories before
+     * checking the MIME type.
+     */
+    fun matchesMimeFilter(filter: String): Boolean =
+        if (isDirectory) true else MimePredicate.mimeMatches(filter, mimeType)
 }
 
 /**
