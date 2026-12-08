@@ -15,3 +15,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/jetpack_compose_complete_10_pack_masterbook.pdf` — "00 - Master Handbook (All 10 Packs Combined).pdf", 63 pages, md5 `dc292aca4f42a94e3dbac11ccd0f07f5`, Drive modified 2026-12-04
 - **Fit:** UI core. P1 screen architecture, P4 StateFlow & offline data (the ViewModel shape already in WO-001), P5 testing/ADB QA & release hardening (the device-QA shape for the Moto G gate), P6 Material 3 theming & adaptive layouts.
 - **Corrections / overrides:** None found at title level.
+
+## Android Gradle KTS, NDK & 16 KB Compliance — 10-pack masterbook
+
+- **Drive source:** "Android Gradle KTS, NDK & 16 KB Compliance" — https://drive.google.com/drive/folders/1tMkTndfd_GGvUzeVBnOHwQYeGL6huMCc
+- **Placed file:** `docs/handbooks/android_gradle_kts_ndk_16kb_complete_10_pack_masterbook.pdf` — "00 - Android Gradle KTS, NDK & 16 KB Compliance Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `3386c59896c9d060942c4e79aba9ab60`, Drive modified 2026-12-05
+- **Fit:** P1 version catalogs & lifecycle, P2 build types / product flavors / dual-edition apps (the exact D1 shape), P3 BOMs/KSP/convention plugins, P4 R8/ProGuard, P6 16 KB compliance, P7 APK/AAB signing & bundletool, P9 GitHub Actions Android CI/CD + 16 KB gates + Play tracks.
+- **Corrections / overrides:** P2 prints `applicationIdSuffix = ".free"` for the free flavor — this repo's free flavor uses the base applicationId with **no** suffix; Pro takes `.pro`. Pin the repo's convention. P9's CI workflow is the shape for the owed `.github/workflows/*` file (Glenn's browser step).
