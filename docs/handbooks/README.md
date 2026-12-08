@@ -1,0 +1,31 @@
+# Sovereign File Manager — Handbooks
+
+Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folder (Codex Brain). Each section names the set, its Drive source, the placed file, fit notes for this repo, and corrections that override the book. Books are reference, not directives — repo decisions (D1–D6) and the Phase 0 blueprint win over book wording.
+
+## Kotlin & Android — 10-pack masterbook
+
+- **Drive source:** "Kotlin & Android" — https://drive.google.com/drive/folders/1M09owKE8mscHpnDLz_1dbVnfJ8BDLX70
+- **Placed file:** `docs/handbooks/kotlin_android_complete_10_pack_masterbook.pdf` — "00 - Kotlin & Android Complete 10-Pack Masterbook (All 10 Packs Combined).pdf", 25 pages, md5 `e90214524dafb4fe43ebe58d840b0f96`, Drive modified 2026-12-05
+- **Fit:** Core language + coroutines/Flow (P1), Room/Hilt/WorkManager/Lifecycle (P2), Gradle/flavors/NDK/16 KB/ADB (P3), lifecycle/process death/navigation (P5), Foreground Services (P6), Scoped Storage/MediaStore/SAF/DataStore (P7 — the SAF deep book: SAF pickers, `takePersistableUriPermission`, MediaStore, zero-permission patterns), performance/StrictMode/baseline profiles (P8), testing/Turbine/migrations/Compose QA (P9). The single most load-bearing set for this repo (WO-001/002). Placed as the 10-pack, not the 4-pack — P7 (SAF) only exists in the box-set expansion.
+- **Corrections / overrides:** The book's DataStore+Tink guidance is for app-private data; this repo's SAF grants live in the app's own grant store — no conflict, do not conflate them.
+
+## Jetpack Compose — 10-pack masterbook
+
+- **Drive source:** "Jetpack Compose" — https://drive.google.com/drive/folders/1c4EQKG0Huma5ohptBzp-ur1A0UqQhoHQ
+- **Placed file:** `docs/handbooks/jetpack_compose_complete_10_pack_masterbook.pdf` — "00 - Master Handbook (All 10 Packs Combined).pdf", 63 pages, md5 `dc292aca4f42a94e3dbac11ccd0f07f5`, Drive modified 2026-12-04
+- **Fit:** UI core. P1 screen architecture, P4 StateFlow & offline data (the ViewModel shape already in WO-001), P5 testing/ADB QA & release hardening (the device-QA shape for the Moto G gate), P6 Material 3 theming & adaptive layouts.
+- **Corrections / overrides:** None found at title level.
+
+## Android Gradle KTS, NDK & 16 KB Compliance — 10-pack masterbook
+
+- **Drive source:** "Android Gradle KTS, NDK & 16 KB Compliance" — https://drive.google.com/drive/folders/1tMkTndfd_GGvUzeVBnOHwQYeGL6huMCc
+- **Placed file:** `docs/handbooks/android_gradle_kts_ndk_16kb_complete_10_pack_masterbook.pdf` — "00 - Android Gradle KTS, NDK & 16 KB Compliance Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `3386c59896c9d060942c4e79aba9ab60`, Drive modified 2026-12-05
+- **Fit:** P1 version catalogs & lifecycle, P2 build types / product flavors / dual-edition apps (the exact D1 shape), P3 BOMs/KSP/convention plugins, P4 R8/ProGuard, P6 16 KB compliance, P7 APK/AAB signing & bundletool, P9 GitHub Actions Android CI/CD + 16 KB gates + Play tracks.
+- **Corrections / overrides:** P2 prints `applicationIdSuffix = ".free"` for the free flavor — this repo's free flavor uses the base applicationId with **no** suffix; Pro takes `.pro`. Pin the repo's convention. P9's CI workflow is the shape for the owed `.github/workflows/*` file (Glenn's browser step).
+
+## Multimedia Tagging, Android MediaStore, FFmpeg & Whisper — 10-pack masterbook
+
+- **Drive source:** "Multimedia Tagging, Android MediaStore, FFmpeg & Whisper" — https://drive.google.com/drive/folders/1Zu3gtx8CNYXHkHQ7yteaRc94vykRB0uS
+- **Placed file:** `docs/handbooks/multimedia_mediastore_ffmpeg_whisper_complete_10_pack_masterbook.pdf` — "00_Multimedia_MediaStore_FFmpeg_Whisper_Complete_10_Pack_Masterbook.pdf", 12 pages, md5 `75da5188f0afce65cd31ae10231ac05b`, Drive modified 2026-12-05
+- **Fit:** P3 Android Scoped Storage & MediaStore, P4 thumbnails/`loadThumbnail` (WO-006 previews), P2 EXIF/XMP/IPTC, P7 cancellable JNI / model delivery.
+- **Corrections / overrides:** **P3's "Avoid MANAGE_EXTERNAL_STORAGE" is written for media-tagging apps. For THIS repo D5 decides the opposite — file managers are a permitted use with a Declaration Form + approval.** Do not let a future builder "fix" D5 from this book. P3's MediaStore/`createWriteRequest` + SAF-tree guidance stands.
