@@ -71,3 +71,10 @@ Masterbook cheat sheets placed from the Google Drive "coding cheat sheets" folde
 - **Placed file:** `docs/handbooks/android_security_hardening_complete_10_pack_masterbook.pdf` — "00 - Android Security Hardening Complete 10-Pack Masterbook (21 Pages).pdf", 21 pages, md5 `6702bb1544df9f34380dbc94aba2e74c`, Drive modified 2026-12-05
 - **Fit:** P1 Keystore/crypto, P3 manifest/IPC/storage/R8 (canonical-path containment snippet — the WO-004 ZipSlip guard shape, adopt verbatim and test it), P4 BiometricPrompt/StrongBox, P5 SQLCipher/scoped storage/FileProvider (WO-008), P9 security testing/APK self-audit/R8 CI. Placed as the 10-pack — P5 only exists in the box-set expansion.
 - **Corrections / overrides:** None found at title level.
+
+## Offline Backup, Restore, Encrypted Portability & Schema Migration — 10-pack masterbook
+
+- **Drive source:** "Offline Backup, Restore, Encrypted Portability & Schema Migration" — https://drive.google.com/drive/folders/1zRF9LAsIUU-_cLMgyL7Cl05VedbWPTr-
+- **Placed file:** `docs/handbooks/offline_backup_restore_portability_complete_10_pack_masterbook.pdf` — "00_Offline_Backup_Restore_Portability_Complete_10_Pack_Masterbook.pdf", 12 pages, md5 `5b4ce0e1893d32cefa6481a8fdaf1a63`, Drive modified 2026-12-05
+- **Fit:** P1 archive format/manifest/ZipSlip (canonical Zip-Slip check + SHA-256 per entry — the WO-004 shape), P2 SQLite hot backup, P3 encrypted archives (Argon2id/AEAD), P4 Android SAF streaming bundles ("zero READ_EXTERNAL_STORAGE or MANAGE_EXTERNAL_STORAGE" SAF export/import — the WO-002/WO-005 shape), P5 atomic staged restore, P8 Auto Backup rules.
+- **Corrections / overrides:** `content://` URIs are opaque handles, not filesystem paths — the repo's `FileEntry` model must never assume a path for SAF entries (already the design: `DocumentFile` → `FileEntry` mapping).
