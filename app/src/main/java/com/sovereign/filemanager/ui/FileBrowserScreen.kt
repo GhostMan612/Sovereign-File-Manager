@@ -55,6 +55,7 @@ import com.sovereign.filemanager.ConflictOutcome
 import com.sovereign.filemanager.FileBrowserViewModel
 import com.sovereign.filemanager.FileEntry
 import com.sovereign.filemanager.SafGrant
+import com.sovereign.filemanager.SearchMode
 import com.sovereign.filemanager.SortOrder
 import com.sovereign.filemanager.extensionForMimeType
 import com.sovereign.filemanager.formatFileSize
@@ -95,6 +96,10 @@ import java.time.format.DateTimeFormatter
  *   Skip) instead of failing. Overwrite destroys the replaced file —
  *   there is no recycle bin yet. Directory conflicts offer Rename /
  *   Skip only: merge-or-replace is Glenn's call (open decision 1).
+ * - WO-003: typing a query searches the on-device index when one is
+ *   built for the current folder (manual "Build search index" refresh);
+ *   otherwise the live walk runs. The result count says which mode
+ *   produced the results (indexed vs live).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -302,12 +307,43 @@ fun FileBrowserScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // WO-003: indexed vs live — the UI says which mode produced
+                // the results, and offers the manual index (re)build. The
+                // index is a snapshot (manual refresh only — what
+                // re-indexes and when is Glenn's call, spec §6.2), so its
+                // build time is shown, not hidden.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = when {
+                            state.searchMode == SearchMode.INDEXED ->
+                                "Indexed search" +
+                                    (state.searchIndexBuiltAtEpochMs?.let {
+                                        " • index from ${formatConflictDate(it)}"
+                                    } ?: "")
+                            state.searchIndexScope != null ->
+                                "Live search — index is out of scope here"
+                            else -> "Live search — no index built yet"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { viewModel.rebuildSearchIndex() }) {
+                        Text(
+                            if (state.searchIndexScope == null) "Build search index"
+                            else "Rebuild index",
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
             if (state.isLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-            } else if (state.visibleEntries.isEmpty()) {
+            } else if (state.displayEntries.isEmpty()) {
                 Text(
                     text = stringResource(R.string.empty_folder),
                     style = MaterialTheme.typography.bodyMedium,
@@ -315,13 +351,14 @@ fun FileBrowserScreen(
                 )
             } else {
                 Text(
-                    text = "${state.visibleEntries.size} items" +
+                    text = "${state.displayEntries.size} items" +
                         if (state.source == BrowseSource.SAF_TREE) " (SAF folder)" else "" +
-                        if (state.source == BrowseSource.ARCHIVE) " (archive)" else "",
+                        if (state.source == BrowseSource.ARCHIVE) " (archive)" else "" +
+                        if (state.searchMode == SearchMode.INDEXED) " (indexed)" else "",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.visibleEntries, key = { it.path }) { entry ->
+                    items(state.displayEntries, key = { it.path }) { entry ->
                         FileRow(
                             entry = entry,
                             folderSize = state.folderSizes[entry.path],

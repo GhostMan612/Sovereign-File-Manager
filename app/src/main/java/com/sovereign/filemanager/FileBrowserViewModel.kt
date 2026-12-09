@@ -30,6 +30,18 @@ data class BrowserUiState(
     val source: BrowseSource = BrowseSource.LOCAL,
     val sortOrder: SortOrder = SortOrder.NAME_ASC,
     val query: String = "",
+    /**
+     * WO-003: indexed-search results for the current query, or null for
+     * the live path. When non-null the list shows these (subtree) results
+     * instead of the live current-directory filter.
+     */
+    val searchResults: List<FileEntry>? = null,
+    /** WO-003: which mode produced the results the UI shows. */
+    val searchMode: SearchMode = SearchMode.LIVE,
+    /** WO-003: scope the index was built from (absolute path), or null. */
+    val searchIndexScope: String? = null,
+    /** WO-003: epoch ms the index was built, or null when never built. */
+    val searchIndexBuiltAtEpochMs: Long? = null,
     val canGoUp: Boolean = false,
     val isLoading: Boolean = false,
     /** Last operation failure, shown once as a snackbar/dialog by the UI. */
@@ -86,6 +98,14 @@ data class BrowserUiState(
             val filtered = entries.filterByQuery(query)
             return if (showHidden) filtered else filtered.filterNot { it.isHidden }
         }
+
+    /**
+     * WO-003: entries the list shows — indexed (subtree) results when a
+     * query ran against a ready index, else the live current-directory
+     * filter ([visibleEntries]).
+     */
+    val displayEntries: List<FileEntry>
+        get() = searchResults ?: visibleEntries
 }
 
 /**
@@ -126,6 +146,9 @@ class FileBrowserViewModel : ViewModel() {
         _state.update { it.copy(navStack = stack) }
     }
 
+    /** WO-003: the on-device search index (in-memory v1 engine). */
+    private val searchIndex = SearchIndex()
+
     /** In-flight folder-size walk; cancelled on every reload / toggle-off. */
     private var folderSizeJob: Job? = null
 
@@ -165,6 +188,7 @@ class FileBrowserViewModel : ViewModel() {
             }
             onNavigationChanged?.invoke(dir.absolutePath, _state.value.navStack.serialize())
             refreshFolderSizes(entries)
+            refreshIndexedSearch()
         }
     }
 
@@ -195,6 +219,10 @@ class FileBrowserViewModel : ViewModel() {
                     isLoading = false,
                     archivePath = null,
                     archiveDir = "",
+                    // WO-003: the index covers on-device files only — a SAF
+                    // listing falls back to the live walk.
+                    searchResults = null,
+                    searchMode = SearchMode.LIVE,
                 )
             }
         }
@@ -241,6 +269,9 @@ class FileBrowserViewModel : ViewModel() {
                         isLoading = false,
                         archivePath = archiveFile.absolutePath,
                         archiveDir = dirPath,
+                        // WO-003: the index covers on-device files only.
+                        searchResults = null,
+                        searchMode = SearchMode.LIVE,
                     )
                 }
             }.onFailure { e ->
@@ -332,7 +363,74 @@ class FileBrowserViewModel : ViewModel() {
 
     fun setQuery(query: String) {
         _state.update { it.copy(query = query) }
+        refreshIndexedSearch()
     }
+
+    /**
+     * WO-003: runs the current query against the index when it is ready
+     * for the current folder (the index scope covers it), and falls back
+     * to the live walk otherwise — the UI says which mode produced the
+     * results ([BrowserUiState.searchMode]), never silently mixing them.
+     * A blank query clears indexed results. Stale keystrokes are
+     * discarded (the query must still match when the IO search lands).
+     */
+    private fun refreshIndexedSearch() {
+        val query = _state.value.query
+        val scope = _state.value.searchIndexScope
+        val current = _state.value.currentPath
+        if (query.isBlank() || scope == null || !isPathWithin(current, scope)) {
+            if (_state.value.searchResults != null || _state.value.searchMode != SearchMode.LIVE) {
+                _state.update { it.copy(searchResults = null, searchMode = SearchMode.LIVE) }
+            }
+            return
+        }
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                searchIndex.search(query, SearchFilter(scopePath = current))
+            }
+            if (_state.value.query != query) return@launch // typed on meanwhile
+            _state.update {
+                it.copy(
+                    searchResults = results.map { row -> row.toEntry() },
+                    searchMode = SearchMode.INDEXED,
+                )
+            }
+        }
+    }
+
+    /**
+     * WO-003: builds (or rebuilds) the search index for the current local
+     * folder, on Dispatchers.IO. Manual refresh only: what re-indexes and
+     * when is Glenn's call (spec §6.2), so no automatic trigger is wired
+     * — the index is a snapshot and the UI shows its build time. SAF and
+     * archive listings are not indexed (on-device files only, spec §4.2).
+     * A fresh build re-runs the active query against it, if any.
+     */
+    fun rebuildSearchIndex() {
+        if (_state.value.source != BrowseSource.LOCAL) {
+            _state.update { it.copy(error = "Search indexing covers local folders only.") }
+            return
+        }
+        val dir = File(_state.value.currentPath)
+        viewModelScope.launch {
+            val report = withContext(Dispatchers.IO) { indexDirectory(dir, searchIndex) }
+            _state.update {
+                it.copy(
+                    searchIndexScope = report.scopePath,
+                    searchIndexBuiltAtEpochMs = searchIndex.builtAtEpochMs,
+                )
+            }
+            refreshIndexedSearch()
+        }
+    }
+
+    /**
+     * WO-003: search suggestions as the user types (prefix match on
+     * indexed names). The Screen does not render a suggestions row yet —
+     * the seam is here for it; the UI half is a follow-up.
+     */
+    fun searchSuggestions(prefix: String, limit: Int = 8): List<String> =
+        searchIndex.suggest(prefix, limit)
 
     /** Flips `showHidden`; returns the new value so the caller can persist it. */
     fun toggleShowHidden(): Boolean {
