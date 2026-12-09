@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Scoped-storage media reads (API 33+ splits by media kind). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Pre-33 broad read; maxSdkVersion because API 33+ uses READ_MEDIA_*. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- All-files access (API 30+). Requested only through the Settings
+         intent flow in MainActivity; Play policy declaration is owed before
+         any store release (see blueprint D5). No INTERNET permission:
+         this app is offline-first and makes no network calls. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- WO-009: mandatory gate 1 for Termux RUN_COMMAND (spec §3). Our app
+         declares it; the user grants it in Settings → App Info →
+         Permissions → Additional permissions ("Run commands in Termux
+         environment"). Termux does NOT give root — this is a hand-off. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SovereignFileManager">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SovereignFileManager.Splash"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- WO-009: receives RUN_COMMAND results via the PendingIntent
+             attached to a dispatched request. Not exported: the
+             PendingIntent targets it explicitly. -->
+        <receiver
+            android:name=".TermuxResultReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

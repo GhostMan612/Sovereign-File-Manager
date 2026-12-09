@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night variant of the splash background: darker teal, so a cold
+         start in dark mode is a dark teal field, never a bright flash.
+         The app has no red-light mode; nothing red-light is defined. -->
+    <color name="splash_background">#115E59</color>
+</resources>
