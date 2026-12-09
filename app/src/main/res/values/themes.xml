@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SovereignFileManager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sovereign_teal</item>
+        <item name="colorPrimaryVariant">@color/sovereign_teal_dark</item>
+        <item name="android:statusBarColor">?attr/colorPrimary</item>
+    </style>
+
+    <!-- Startup splash (Layers 1 + 2, Glenn 7 Dec 2026, HuntingDog P6
+         template). Applied to MainActivity in the manifest; MainActivity
+         switches to Theme.SovereignFileManager in onCreate before
+         setContent. The two layers share one theme on purpose: on
+         Android 12+ the system reads the splash attributes from the
+         manifest theme, so a separate launcher theme would make the
+         system splash fall back to defaults. Layer 1 still exists as
+         an artifact — android:windowBackground is the layer-list
+         drawable, which renders instantly on pre-12 devices and in
+         the window-draw gap. No branding image: none exists, and no
+         logo is invented here. No red-light variant: this app has no
+         red-light mode. -->
+    <style name="Theme.SovereignFileManager.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/sovereign_teal_dark</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.SovereignFileManager</item>
+    </style>
+</resources>

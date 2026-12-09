@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- D6 (decided 6 Dec 2026): display name is "Sovereign FileManager".
+         The applicationId stays com.sovereign.filemanager — the hyphenated
+         "Sovereign-FileManager" is not a valid applicationId. -->
+    <string name="app_name">Sovereign FileManager</string>
+    <string name="search_hint">Filter by name</string>
+    <string name="sort_label">Sort</string>
+    <string name="open_folder_label">Open folder (SAF)</string>
+    <string name="all_files_label">All-files access</string>
+    <string name="permission_banner">
+        Limited access: grant media permission, open a folder, or enable all-files access to browse the whole device.
+    </string>
+    <string name="rename_label">Rename</string>
+    <string name="delete_label">Delete</string>
+    <string name="copy_to_label">Copy to…</string>
+    <string name="move_to_label">Move to…</string>
+    <!-- REA pass 2: paste bar (AnExplorer MoveFragment). -->
+    <string name="copy_label">Copy</string>
+    <string name="move_label">Move</string>
+    <string name="paste_label">Paste</string>
+    <string name="paste_bar_copy">Copy %1$s here</string>
+    <string name="paste_bar_move">Move %1$s here</string>
+    <string name="paste_destination">Into %1$s</string>
+    <string name="cancel_label">Cancel</string>
+    <string name="confirm_label">Confirm</string>
+    <string name="new_name_label">New name</string>
+    <!-- REA pass 2: extension-preserving rename (AnExplorer RenameFragment). -->
+    <string name="rename_extension_kept">The .%1$s extension is kept automatically.</string>
+    <string name="delete_confirm">Delete %1$s? This cannot be undone.</string>
+    <string name="empty_folder">Folder is empty</string>
+    <!-- D3 (decided 6 Dec 2026): browse-only shortcut to the shared GGUF
+         store. No model management — that is the AI apps' job. -->
+    <string name="gguf_store_label">AI model folder</string>
+    <string name="gguf_store_missing">
+        Shared GGUF store folder not found — AI apps create it on first model download.
+    </string>
+    <!-- D1 (decided 6 Dec 2026): honest Pro-trial indicator. No billing. -->
+    <string name="pro_trial_label">Pro trial — %1$d days left</string>
+    <string name="pro_trial_ended">Pro trial ended</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Animated splash icon (splash Layer 2): the existing folder glyph,
+     scaled up from 0.7 and faded in. Total animation ~600 ms — seconds,
+     never indefinite; the splash dismisses at first frame regardless. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_folder">
+    <target
+        android:name="folder"
+        android:animation="@animator/splash_folder_enter" />
+    <target
+        android:name="folder_path"
+        android:animation="@animator/splash_folder_fade" />
+</animated-vector>

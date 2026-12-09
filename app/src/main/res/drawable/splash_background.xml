@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Startup window background (splash Layer 1): teal field with the
+     existing launcher folder glyph centered. Shown instantly at cold
+     start, before any Compose content is drawn, so the launch is never
+     a plain white/black screen. The glyph is ic_launcher_foreground —
+     the app's existing mark — not new artwork. The background color
+     resolves night-qualified (@color/splash_background), so dark mode
+     gets the dark teal instead of a bright flash. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:width="96dp"
+        android:height="96dp"
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
+</layer-list>
