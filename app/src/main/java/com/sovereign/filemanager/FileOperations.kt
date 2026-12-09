@@ -31,9 +31,11 @@ import java.util.Locale
  * POLICY NOTE (ours, not upstream's): upstream *sanitizes* names; our
  * blueprint *rejects* separators (`isValidEntryName`). These helpers are
  * the lift, not the policy — they exist so a future rename dialog can offer
- * a sanitized suggestion, and so `buildUniqueFile` can serve the future
- * explicit "Rename" conflict outcome. Nothing here silently renames: the
- * copy/move guards above still refuse an existing destination.
+ * a sanitized suggestion, and so `buildUniqueFile` can serve the explicit
+ * "Rename" conflict outcome (WO-002, [ConflictPolicy]) — which it now
+ * does. Nothing here silently renames: the copy/move guards above still
+ * refuse an existing destination, and the conflict engine only renames
+ * on an explicit user-chosen Rename decision.
  */
 sealed interface FileOpResult {
     data object Success : FileOpResult

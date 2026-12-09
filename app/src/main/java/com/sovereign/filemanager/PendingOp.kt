@@ -23,8 +23,13 @@ package com.sovereign.filemanager
  *
  * Upstream gap, NOT copied and NOT claimed: AnExplorer has no conflict
  * dialog, no per-file progress, and no cancellation of a running task —
- * this copy has the same limits (a running paste cannot be cancelled;
- * a name collision fails with the existing "Already exists" error).
+ * this copy has the same limits on progress/cancellation (a running paste
+ * cannot be cancelled). The conflict half is now OURS, not upstream's:
+ * WO-002 wires the four-outcome policy ([ConflictPolicy]) into the paste
+ * flow — a paste that hits an existing destination entry posts a
+ * conflict dialog ([FileBrowserViewModel.pendingConflict]) instead of
+ * failing with "Already exists", and a staged copy pasted into its own
+ * folder duplicates under a free name ([duplicateEntry]).
  * The existing [copyEntry]/[moveEntry] guards still apply: no
  * overwrite, no moving a directory into itself.
  */

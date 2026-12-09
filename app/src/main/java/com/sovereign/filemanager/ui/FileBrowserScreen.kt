@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sovereign.filemanager.BrowseSource
+import com.sovereign.filemanager.ConflictDecision
+import com.sovereign.filemanager.ConflictOutcome
 import com.sovereign.filemanager.FileBrowserViewModel
 import com.sovereign.filemanager.FileEntry
 import com.sovereign.filemanager.SafGrant
@@ -87,6 +89,12 @@ import java.time.format.DateTimeFormatter
  * - REA pass 2 (AnExplorer MoveFragment): a staged copy/move shows a
  *   paste bar (Paste / Cancel + progress while running); the entry is
  *   staged from the details dialog and pasted into the current folder.
+ * - WO-002: a paste that hits an existing destination entry shows the
+ *   conflict dialog (New vs Existing comparison + four outcomes:
+ *   Overwrite / Overwrite if newer / Rename to the shown free name /
+ *   Skip) instead of failing. Overwrite destroys the replaced file —
+ *   there is no recycle bin yet. Directory conflicts offer Rename /
+ *   Skip only: merge-or-replace is Glenn's call (open decision 1).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -343,6 +351,117 @@ fun FileBrowserScreen(
         )
     }
 
+    // WO-002: paste conflict dialog — New vs Existing comparison (FX
+    // pattern, spec §3) + the four outcomes (File Manager + pattern,
+    // spec §2). Separate copy vs move wording: a move destroys the
+    // source on success, a copy does not. The Rename free name was
+    // computed when the conflict was found and is shown before the
+    // operation runs. No apply-to-all toggle: this is a single-file
+    // paste (spec §6.6). Overwrite is disabled for directory conflicts:
+    // merge-or-replace is Glenn's call (open decision 1). Overwrite
+    // destroys the replaced file — no recycle bin exists yet (spec §6.5).
+    state.pendingConflict?.let { info ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingConflict() },
+            title = { Text(if (info.isMove) "Move conflict" else "Copy conflict") },
+            text = {
+                Column {
+                    Text(
+                        text = if (info.isMove) {
+                            "Moving “${info.sourceName}” would replace an existing " +
+                                if (info.isDirectory) "folder" else "file" +
+                                ". A move destroys the source."
+                        } else {
+                            "Copying “${info.sourceName}” would replace an existing " +
+                                if (info.isDirectory) "folder" else "file" +
+                                ". The source is untouched either way."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "New: ${info.sourceName}  •  " +
+                            formatFileSize(info.sourceSizeBytes) + "  •  " +
+                            formatConflictDate(info.sourceLastModifiedEpochMs),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "Existing: ${info.destName}  •  " +
+                            formatFileSize(info.destSizeBytes) + "  •  " +
+                            formatConflictDate(info.destLastModifiedEpochMs),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (info.isDirectory) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Directory conflicts: merge or replace is undecided " +
+                                "(Glenn's call) — Rename or Skip for now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Overwrite destroys the replaced file — " +
+                                "there is no recycle bin yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    info.proposedFreeName?.let { freeName ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Rename would use: $freeName",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.cancelPendingConflict() }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+            dismissButton = {
+                Column {
+                    TextButton(
+                        enabled = !info.isDirectory,
+                        onClick = {
+                            viewModel.resolvePendingConflict(
+                                ConflictDecision(ConflictOutcome.OVERWRITE),
+                            )
+                        },
+                    ) { Text("Overwrite") }
+                    TextButton(
+                        enabled = !info.isDirectory,
+                        onClick = {
+                            viewModel.resolvePendingConflict(
+                                ConflictDecision(ConflictOutcome.OVERWRITE_IF_NEWER),
+                            )
+                        },
+                    ) { Text("Overwrite if newer") }
+                    TextButton(
+                        onClick = {
+                            viewModel.resolvePendingConflict(
+                                ConflictDecision(
+                                    ConflictOutcome.RENAME,
+                                    freeName = info.proposedFreeName,
+                                ),
+                            )
+                        },
+                    ) { Text("Rename to ${info.proposedFreeName ?: "a free name"}") }
+                    TextButton(
+                        onClick = {
+                            viewModel.resolvePendingConflict(
+                                ConflictDecision(ConflictOutcome.SKIP),
+                            )
+                        },
+                    ) { Text("Skip") }
+                }
+            },
+        )
+    }
+
     selected?.let { entry ->
         AlertDialog(
             onDismissRequest = { selected = null },
@@ -534,14 +653,18 @@ private fun FileRow(
     }
 }
 
+/** "yyyy-MM-dd HH:mm" in the device timezone, shared by rows and dialogs. */
+private fun formatConflictDate(epochMs: Long): String =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(epochMs))
+
 private fun entryDetails(
     entry: FileEntry,
     folderSize: Long? = null,
     showFolderSize: Boolean = false,
 ): String {
-    val date = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        .withZone(ZoneId.systemDefault())
-        .format(Instant.ofEpochMilli(entry.lastModifiedEpochMs))
+    val date = formatConflictDate(entry.lastModifiedEpochMs)
     if (!entry.isDirectory) return "${formatFileSize(entry.sizeBytes)}  •  $date"
     // Directories: show the computed size when known, a placeholder while
     // the opt-in walk is still running, and just the date when off.

@@ -60,6 +60,16 @@ data class BrowserUiState(
      */
     val pendingOp: PendingOp? = null,
     /**
+     * WO-002: the conflict the paste hit, awaiting the user's decision.
+     * Null when no paste is waiting on an answer. The dialog shows the
+     * New-vs-Existing comparison; answering runs [FileBrowserViewModel.resolvePendingConflict],
+     * dismissing runs [FileBrowserViewModel.cancelPendingConflict] (the
+     * staged op stays, so the user can retry or cancel). Single-file
+     * pastes never show an apply-to-all toggle (nothing else to apply
+     * to); the [ConflictSession] memory is the multi-file engine's hook.
+     */
+    val pendingConflict: ConflictInfo? = null,
+    /**
      * Per-row folder sizes, opt-in (default off — like upstream AnExplorer
      * `showFolderSize`, REA pass 2 §3.4). Keyed by entry path: upstream
      * caches by adapter position, but LazyColumn rows reorder on sort, so
@@ -118,6 +128,15 @@ class FileBrowserViewModel : ViewModel() {
 
     /** In-flight folder-size walk; cancelled on every reload / toggle-off. */
     private var folderSizeJob: Job? = null
+
+    /**
+     * WO-002: apply-to-all memory for the running paste. Created per
+     * operation (cleared in [executePendingOp]) and discarded at its end;
+     * a remembered "overwrite all" never leaks into the next paste.
+     * Single-file pastes never fill it (the dialog hides apply-to-all);
+     * the multi-file paste engine will.
+     */
+    private val conflictSession = ConflictSession()
 
     fun loadDirectory(dir: File) {
         loadDirectoryInternal(dir, push = true)
@@ -535,16 +554,24 @@ class FileBrowserViewModel : ViewModel() {
 
     /** Cancels a staged (not yet running) paste; the entry is untouched. */
     fun cancelPendingOp() {
-        _state.update { it.copy(pendingOp = null) }
+        _state.update { it.copy(pendingOp = null, pendingConflict = null) }
     }
 
     /**
-     * Pastes the staged entry into the current local directory. While the
-     * run is in progress the paste bar shows progress instead of Paste
-     * (upstream `MoveFragment.setPending`). Success clears the op and
+     * WO-002: pastes the staged entry into the current local directory.
+     * While the run is in progress the paste bar shows progress instead of
+     * Paste (upstream `MoveFragment.setPending`). Success clears the op and
      * reloads; failure keeps the staged op (so the user can retry or
      * cancel) and reports the reason. A running paste cannot be
      * cancelled — upstream has no cancellation either.
+     *
+     * Conflict path: when the destination entry already exists, the paste
+     * does NOT fail — it posts the conflict to [BrowserUiState.pendingConflict]
+     * and waits for the user's decision ([resolvePendingConflict] /
+     * [cancelPendingConflict]). The job never blocks on the dialog; the
+     * dialog is state, answered asynchronously (spec §5). A staged copy
+     * pasted into the folder it already lives in takes the Duplicate
+     * path ([duplicateEntry]) with no dialog at all (spec §3).
      */
     fun executePendingOp() {
         val op = _state.value.pendingOp ?: return
@@ -554,22 +581,109 @@ class FileBrowserViewModel : ViewModel() {
             return
         }
         val destDir = File(_state.value.currentPath)
+        val source = File(op.entry.path)
+        conflictSession.clear()
+        // Same-destination Duplicate path (spec §3): a staged copy pasted
+        // into the folder it already lives in duplicates under a free
+        // name — not a conflict, no dialog.
+        if (!op.move && source.parentFile?.absolutePath == destDir.absolutePath) {
+            _state.update { it.copy(pendingOp = op.markInProgress(), error = null) }
+            viewModelScope.launch {
+                val result = withContext(Dispatchers.IO) { duplicateEntry(source) }
+                when (result) {
+                    FileOpResult.Success -> {
+                        _state.update { it.copy(pendingOp = null) }
+                        reload()
+                    }
+                    is FileOpResult.Failure -> _state.update {
+                        it.copy(pendingOp = op.markFailed(), error = result.reason)
+                    }
+                }
+            }
+            return
+        }
         _state.update { it.copy(pendingOp = op.markInProgress(), error = null) }
         viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                conflictInfoFor(source, destDir, op.move)
+            }
+            if (info == null) {
+                // No conflict: the plain fail-closed path, unchanged.
+                val result = withContext(Dispatchers.IO) {
+                    if (op.move) moveEntry(source, destDir)
+                    else copyEntry(source, destDir)
+                }
+                when (result) {
+                    FileOpResult.Success -> {
+                        _state.update { it.copy(pendingOp = null) }
+                        reload()
+                    }
+                    is FileOpResult.Failure -> _state.update {
+                        it.copy(pendingOp = op.markFailed(), error = result.reason)
+                    }
+                }
+                return@launch
+            }
+            // A remembered apply-to-all decision answers without asking.
+            // Single-file pastes clear the session above, so this branch
+            // is the multi-file engine's hook, not a live path today.
+            val remembered = conflictSession.decisionFor(info)
+            if (remembered != null) {
+                applyConflictDecision(
+                    op, destDir,
+                    ConflictDecision(remembered, applyToAll = true),
+                )
+                return@launch
+            }
+            // Ask the user: dialog state; the op stays staged (not running).
+            _state.update { it.copy(pendingOp = op.markFailed(), pendingConflict = info) }
+        }
+    }
+
+    /**
+     * WO-002: runs the user's answer to a pending paste conflict. The
+     * decision is recorded in the apply-to-all memory ([conflictSession])
+     * when it carries apply-to-all; the dialog closes immediately and the
+     * decision executes on Dispatchers.IO. Applied/Skipped clears the op
+     * and reloads; a failed decision keeps the staged op and reports why.
+     */
+    fun resolvePendingConflict(decision: ConflictDecision) {
+        if (_state.value.pendingConflict == null) return
+        val op = _state.value.pendingOp ?: return
+        conflictSession.remember(decision)
+        val destDir = File(_state.value.currentPath)
+        _state.update {
+            it.copy(pendingConflict = null, pendingOp = op.markInProgress(), error = null)
+        }
+        applyConflictDecision(op, destDir, decision)
+    }
+
+    /** WO-002: executes one decided conflict outcome for a staged paste. */
+    private fun applyConflictDecision(op: PendingOp, destDir: File, decision: ConflictDecision) {
+        val source = File(op.entry.path)
+        viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                if (op.move) moveEntry(File(op.entry.path), destDir)
-                else copyEntry(File(op.entry.path), destDir)
+                executeConflictDecision(source, destDir, decision, op.move)
             }
             when (result) {
-                FileOpResult.Success -> {
+                ConflictApplyResult.Applied, ConflictApplyResult.Skipped -> {
                     _state.update { it.copy(pendingOp = null) }
                     reload()
                 }
-                is FileOpResult.Failure -> _state.update {
+                is ConflictApplyResult.Failed -> _state.update {
                     it.copy(pendingOp = op.markFailed(), error = result.reason)
                 }
             }
         }
+    }
+
+    /**
+     * WO-002: dismisses the conflict dialog without deciding. The staged
+     * paste stays (the user can retry or cancel it from the paste bar);
+     * nothing is copied, moved, or overwritten.
+     */
+    fun cancelPendingConflict() {
+        _state.update { it.copy(pendingConflict = null) }
     }
 
     /**
