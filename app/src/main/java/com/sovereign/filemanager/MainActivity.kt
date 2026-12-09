@@ -1,6 +1,7 @@
 package com.sovereign.filemanager
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -108,7 +109,37 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                         .edit().putBoolean(PREF_SHOW_HIDDEN, showHidden).apply()
                 },
+                /** WO-009: F-Droid install action for the Termux setup checklist. */
+                onInstallTermux = ::openTermuxInFdroid,
+                /** WO-009: re-check availability + re-run the probe command. */
+                onProbeTermux = {
+                    refreshTermuxAvailability()
+                    if (TermuxAndroid.isTermuxInstalled(this) &&
+                        TermuxAndroid.isRunCommandPermissionGranted(this)
+                    ) {
+                        probeTermux()
+                    }
+                },
             )
+        }
+        // WO-009: Termux hand-off wiring. The ViewModel builds pure
+        // RunCommandRequests; MainActivity owns the Android dispatch
+        // (real Intent + startService) and the result bus.
+        viewModel.onRunTermuxCommand = { request ->
+            runTermuxCommand(request, TermuxIntegration.PRESET_REQUEST_CODE)
+        }
+        TermuxResultBus.onResult = { code, result ->
+            viewModel.setTermuxResult(code, result)
+        }
+        refreshTermuxAvailability()
+        // Availability probe (spec §5): a trivial echo command whose
+        // answer confirms allow-external-apps is set. Sent once at launch
+        // when the package is installed and the permission is already
+        // granted — never before the user granted the permission.
+        if (TermuxAndroid.isTermuxInstalled(this) &&
+            TermuxAndroid.isRunCommandPermissionGranted(this)
+        ) {
+            probeTermux()
         }
         // REA pass 2 (AnExplorer): `showHidden` persists across launches,
         // default off. Restore before the first load so the first listing
@@ -182,6 +213,56 @@ class MainActivity : ComponentActivity() {
             data = Uri.parse("package:$packageName")
         }
         startActivity(intent)
+    }
+
+    /**
+     * WO-009: refreshes Termux availability state from the package +
+     * permission probe (the probe command itself runs separately).
+     */
+    private fun refreshTermuxAvailability() {
+        viewModel.setTermuxAvailability(
+            TermuxAndroid.isTermuxInstalled(this),
+            TermuxAndroid.isRunCommandPermissionGranted(this),
+        )
+    }
+
+    /**
+     * WO-009: dispatches a RUN_COMMAND request to Termux's
+     * `RunCommandService`. Results come back via the PendingIntent to
+     * [TermuxResultReceiver] when the request wants them. A dispatch
+     * failure (e.g. `SecurityException` — permission revoked after the
+     * probe) is reported to the ViewModel, never swallowed.
+     */
+    private fun runTermuxCommand(request: RunCommandRequest, requestCode: Int) {
+        val pendingIntent = if (request.wantsResult) {
+            val base = Intent(this, TermuxResultReceiver::class.java).apply {
+                putExtra(TermuxResultReceiver.EXTRA_REQUEST_CODE, requestCode)
+            }
+            PendingIntent.getBroadcast(
+                this, requestCode, base,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        } else {
+            null
+        }
+        val intent = TermuxAndroid.buildRunCommandIntent(request, pendingIntent)
+        try {
+            startService(intent)
+        } catch (e: SecurityException) {
+            viewModel.reportTermuxDispatchFailure(e.message ?: e.javaClass.simpleName)
+        } catch (e: IllegalStateException) {
+            viewModel.reportTermuxDispatchFailure(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** WO-009: sends the availability probe (trivial echo command). */
+    private fun probeTermux() {
+        runTermuxCommand(TermuxIntegration.probeRequest(), TermuxIntegration.PROBE_REQUEST_CODE)
+    }
+
+    /** WO-009: opens the F-Droid Termux page (recommended install source). */
+    private fun openTermuxInFdroid() {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TermuxConstants.TERMUX_FDROID_URL)))
     }
 
     /**

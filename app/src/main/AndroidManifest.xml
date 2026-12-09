@@ -17,6 +17,11 @@
          any store release (see blueprint D5). No INTERNET permission:
          this app is offline-first and makes no network calls. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- WO-009: mandatory gate 1 for Termux RUN_COMMAND (spec §3). Our app
+         declares it; the user grants it in Settings → App Info →
+         Permissions → Additional permissions ("Run commands in Termux
+         environment"). Termux does NOT give root — this is a hand-off. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <application
         android:allowBackup="false"
@@ -35,5 +40,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- WO-009: receives RUN_COMMAND results via the PendingIntent
+             attached to a dispatched request. Not exported: the
+             PendingIntent targets it explicitly. -->
+        <receiver
+            android:name=".TermuxResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>

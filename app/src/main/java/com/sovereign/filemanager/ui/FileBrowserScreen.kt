@@ -57,6 +57,8 @@ import com.sovereign.filemanager.FileEntry
 import com.sovereign.filemanager.SafGrant
 import com.sovereign.filemanager.SearchMode
 import com.sovereign.filemanager.SortOrder
+import com.sovereign.filemanager.TermuxIntegration
+import com.sovereign.filemanager.TermuxState
 import com.sovereign.filemanager.extensionForMimeType
 import com.sovereign.filemanager.formatFileSize
 import com.sovereign.filemanager.mimeTypeForExtension
@@ -100,6 +102,11 @@ import java.time.format.DateTimeFormatter
  *   built for the current folder (manual "Build search index" refresh);
  *   otherwise the live walk runs. The result count says which mode
  *   produced the results (indexed vs live).
+ * - WO-009: "Open terminal here" in the sort menu opens a Termux session
+ *   in the current folder; the details dialog offers Termux presets
+ *   (user-confirmed exact command line) and "Share to Termux home".
+ *   Non-Ready Termux states open the setup checklist (installed /
+ *   permission / allow-external-apps) with the F-Droid action.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +125,10 @@ fun FileBrowserScreen(
     onCopyOrMoveToSaf: (FileEntry, Boolean) -> Unit,
     /** REA pass 2: toggle + persist `showHidden` (MainActivity owns the pref). */
     onToggleShowHidden: () -> Unit,
+    /** WO-009: open the F-Droid Termux page (setup checklist action). */
+    onInstallTermux: () -> Unit,
+    /** WO-009: re-check availability + re-run the probe command. */
+    onProbeTermux: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -180,6 +191,16 @@ fun FileBrowserScreen(
                             },
                             onClick = {
                                 viewModel.toggleShowFolderSizes()
+                                sortMenuOpen = false
+                            },
+                        )
+                        // WO-009: "Open terminal here" — a Termux session in
+                        // the current folder. Non-Ready states open the
+                        // setup checklist instead of dispatching.
+                        DropdownMenuItem(
+                            text = { Text("Open terminal here") },
+                            onClick = {
+                                viewModel.openTerminalHere()
                                 sortMenuOpen = false
                             },
                         )
@@ -499,6 +520,171 @@ fun FileBrowserScreen(
         )
     }
 
+    // WO-009: Termux setup checklist — shown instead of dispatching when
+    // Termux is not Ready. The three items (installed / permission /
+    // allow-external-apps) with an action each, and the two copy-paste
+    // lines for the properties file. A dedicated Settings → Termux page
+    // is a follow-up; the checklist lives in this dialog for now.
+    if (state.termuxShowSetup) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearTermuxSetup() },
+            title = { Text("Termux setup") },
+            text = {
+                Column {
+                    Text(
+                        text = TermuxIntegration.describeSetupGap(state.termuxState),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "In Termux, run these two lines:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "echo '${TermuxIntegration.SETUP_PROPERTY_LINE}' " +
+                            ">> ~/.termux/termux.properties",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = TermuxIntegration.SETUP_RELOAD_COMMAND,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Termux runs as its own unprivileged UID — " +
+                            "no root, no privileged file access.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearTermuxSetup() }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+            dismissButton = {
+                Column {
+                    if (state.termuxState == TermuxState.ABSENT) {
+                        TextButton(onClick = { onInstallTermux() }) {
+                            Text("Install Termux from F-Droid")
+                        }
+                    }
+                    TextButton(onClick = { onProbeTermux() }) {
+                        Text("Check configuration")
+                    }
+                }
+            },
+        )
+    }
+
+    // WO-009: preset confirmation — the exact command line first, never
+    // silent. Long jobs warn about the phantom-process caveat.
+    state.termuxPendingPreset?.let { preset ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelTermuxPreset() },
+            title = { Text(preset.name) },
+            text = {
+                Column {
+                    Text(
+                        text = state.termuxConfirmCommandLine ?: "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (preset.longRunning) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Long job: Android may kill it (phantom-process " +
+                                "limit) and its results may be lost.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Runs in Termux (own unprivileged UID — no root).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmTermuxPreset() }) {
+                    Text("Run in Termux")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelTermuxPreset() }) {
+                    Text(stringResource(R.string.cancel_label))
+                }
+            },
+        )
+    }
+
+    // WO-009: last background preset result (bundle for small outputs).
+    // A killed job arrives as a non-success result, never as success.
+    state.termuxLastResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearTermuxResult() },
+            title = {
+                Text(if (result.isSuccess) "Termux: finished" else "Termux: failed")
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "Exit code: ${result.exitCode}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (result.stdout.isNotEmpty()) {
+                        Text(
+                            text = "stdout:\n${result.stdout}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (result.stderr.isNotEmpty()) {
+                        Text(
+                            text = "stderr:\n${result.stderr}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (result.errmsg.isNotEmpty()) {
+                        Text(
+                            text = "Error: ${result.errmsg}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (result.stdoutOriginalLength > TermuxIntegration.MAX_RESULT_BYTES ||
+                        result.stderrOriginalLength > TermuxIntegration.MAX_RESULT_BYTES
+                    ) {
+                        Text(
+                            text = "Output was truncated to 100 KB combined by Termux.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearTermuxResult() }) {
+                    Text(stringResource(R.string.confirm_label))
+                }
+            },
+        )
+    }
+
+    // WO-009: one-shot Termux notice (e.g. the share path).
+    state.termuxNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearTermuxNotice() },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearTermuxNotice() }) {
+                    Text(stringResource(R.string.confirm_label))
+                }
+            },
+            text = { Text(notice) },
+        )
+    }
+
     selected?.let { entry ->
         AlertDialog(
             onDismissRequest = { selected = null },
@@ -569,6 +755,44 @@ fun FileBrowserScreen(
                         }) {
                             Icon(Icons.Filled.DriveFileMove, contentDescription = null)
                             Text(stringResource(R.string.move_label))
+                        }
+                    }
+                    // WO-009: Termux hand-off for the selected entry.
+                    // "Share to Termux home" copies a local file into
+                    // shared storage (~/storage/shared/Download). Presets
+                    // run only after the user confirms the exact command
+                    // line; presets needing a host (the v1 catalog's
+                    // ssh/rsync suggestions — Glenn's call) are disabled
+                    // with the reason shown.
+                    if (state.source == BrowseSource.LOCAL) {
+                        Row {
+                            TextButton(
+                                enabled = !entry.isDirectory,
+                                onClick = {
+                                    viewModel.shareToTermuxHome(entry)
+                                    selected = null
+                                },
+                            ) { Text("Share to Termux home") }
+                        }
+                        for (preset in TermuxIntegration.suggestedV1Catalog().drop(1)) {
+                            val runnable = TermuxIntegration.canRun(
+                                preset, listOf(entry.path), null,
+                            )
+                            Row {
+                                TextButton(
+                                    enabled = runnable,
+                                    onClick = {
+                                        viewModel.requestTermuxPreset(preset, listOf(entry))
+                                        selected = null
+                                    },
+                                ) {
+                                    Text(
+                                        preset.name +
+                                            if (runnable) ""
+                                            else " (needs a host — Glenn's call)",
+                                    )
+                                }
+                            }
                         }
                     }
                 }

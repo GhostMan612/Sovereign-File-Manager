@@ -82,6 +82,22 @@ data class BrowserUiState(
      */
     val pendingConflict: ConflictInfo? = null,
     /**
+     * WO-009: Termux hand-off state. [termuxState] is the availability
+     * probe state (Absent / InstalledUnconfigured / Ready); [termuxShowSetup]
+     * opens the setup checklist dialog; [termuxPendingPreset] +
+     * [termuxConfirmCommandLine] hold a preset awaiting the user's
+     * confirmation of the exact command line (never silent);
+     * [termuxLastResult] is the last background preset's result bundle;
+     * [termuxNotice] is one-shot guidance (e.g. the share path).
+     */
+    val termuxState: TermuxState = TermuxState.ABSENT,
+    val termuxShowSetup: Boolean = false,
+    val termuxPendingPreset: TermuxPreset? = null,
+    val termuxPendingSelection: List<String> = emptyList(),
+    val termuxConfirmCommandLine: String? = null,
+    val termuxLastResult: TermuxCommandResult? = null,
+    val termuxNotice: String? = null,
+    /**
      * Per-row folder sizes, opt-in (default off — like upstream AnExplorer
      * `showFolderSize`, REA pass 2 §3.4). Keyed by entry path: upstream
      * caches by adapter position, but LazyColumn rows reorder on sort, so
@@ -136,6 +152,15 @@ class FileBrowserViewModel : ViewModel() {
      * is local-only (a stored SAF grant list is WO-002).
      */
     var onNavigationChanged: ((String, String) -> Unit)? = null
+
+    /**
+     * WO-009: MainActivity owns the Android dispatch (it builds the real
+     * `Intent` and calls `startService`); the ViewModel only builds the
+     * pure [RunCommandRequest] and hands it over, like
+     * [onNavigationChanged] hands navigation to MainActivity for
+     * persistence. Null until MainActivity attaches it.
+     */
+    var onRunTermuxCommand: ((RunCommandRequest) -> Unit)? = null
 
     /**
      * Seeds the back-stack restored from persistence, before the first
@@ -782,6 +807,190 @@ class FileBrowserViewModel : ViewModel() {
      */
     fun cancelPendingConflict() {
         _state.update { it.copy(pendingConflict = null) }
+    }
+
+    // -- WO-009: Termux shell hand-off (spec docs/blueprint/wo-009-termux-shell.md). --
+    // Termux does NOT give root (own UID, no rooting) — this is a hand-off,
+    // not a D2-root decision, and grants no privileged file access.
+
+    /**
+     * Records Termux availability from MainActivity's package/permission
+     * probe. A Ready state survives a re-probe (only a probe answer moves
+     * it); anything else is Absent / InstalledUnconfigured.
+     */
+    fun setTermuxAvailability(installed: Boolean, permissionGranted: Boolean) {
+        _state.update {
+            it.copy(
+                termuxState = when {
+                    !installed -> TermuxState.ABSENT
+                    !permissionGranted -> TermuxState.INSTALLED_UNCONFIGURED
+                    it.termuxState == TermuxState.READY -> TermuxState.READY
+                    else -> TermuxState.INSTALLED_UNCONFIGURED
+                },
+            )
+        }
+    }
+
+    /**
+     * Receives a RUN_COMMAND result (via [TermuxResultBus]). Probe results
+     * drive the availability state machine; preset results land in
+     * [BrowserUiState.termuxLastResult] for the result dialog.
+     */
+    fun setTermuxResult(requestCode: Int, result: TermuxCommandResult) {
+        if (requestCode == TermuxIntegration.PROBE_REQUEST_CODE) {
+            _state.update { it.copy(termuxState = TermuxIntegration.parseProbeResult(result)) }
+            return
+        }
+        _state.update { it.copy(termuxLastResult = result) }
+    }
+
+    /** Reports a dispatch failure (e.g. `SecurityException` on `startService`). */
+    fun reportTermuxDispatchFailure(message: String) {
+        _state.update { it.copy(error = "Termux dispatch failed: $message") }
+    }
+
+    /** Closes the Termux setup checklist dialog. */
+    fun clearTermuxSetup() {
+        _state.update { it.copy(termuxShowSetup = false) }
+    }
+
+    /** Clears the last preset result dialog. */
+    fun clearTermuxResult() {
+        _state.update { it.copy(termuxLastResult = null) }
+    }
+
+    /** Clears a one-shot Termux notice. */
+    fun clearTermuxNotice() {
+        _state.update { it.copy(termuxNotice = null) }
+    }
+
+    /**
+     * "Open terminal here" (spec §2.1): a foreground RUN_COMMAND whose
+     * workdir is the current local folder and whose command is the shell.
+     * Non-Ready states open the setup checklist instead of dispatching —
+     * never a crash, never a silent no-op (spec §6.2). SAF/archive
+     * listings are refused (Termux needs a local path it can see).
+     */
+    fun openTerminalHere() {
+        if (_state.value.source != BrowseSource.LOCAL) {
+            _state.update { it.copy(error = "Open terminal here needs a local folder.") }
+            return
+        }
+        if (_state.value.termuxState != TermuxState.READY) {
+            _state.update { it.copy(termuxShowSetup = true) }
+            return
+        }
+        val workdir = _state.value.currentPath
+        TermuxIntegration.openTerminalHereRequest(workdir)
+            .onSuccess { request ->
+                onRunTermuxCommand?.invoke(request)
+                    ?: _state.update {
+                        it.copy(error = "Termux dispatcher is not attached (MainActivity).")
+                    }
+            }
+            .onFailure { e ->
+                _state.update { it.copy(error = e.message ?: "Could not open terminal here.") }
+            }
+    }
+
+    /**
+     * Stages a preset for user confirmation: the dialog shows the exact
+     * command line first; nothing runs until [confirmTermuxPreset].
+     * A preset that needs a host (the v1 catalog's ssh/rsync suggestions —
+     * Glenn's call) fails here with that reason instead of running.
+     * Non-Ready states open the setup checklist instead.
+     */
+    fun requestTermuxPreset(preset: TermuxPreset, selection: List<FileEntry>) {
+        if (_state.value.termuxState != TermuxState.READY) {
+            _state.update { it.copy(termuxShowSetup = true) }
+            return
+        }
+        val paths = selection.map { it.path }
+        TermuxIntegration.previewCommandLine(preset, paths)
+            .onSuccess { line ->
+                _state.update {
+                    it.copy(
+                        termuxPendingPreset = preset,
+                        termuxPendingSelection = paths,
+                        termuxConfirmCommandLine = line,
+                    )
+                }
+            }
+            .onFailure { e ->
+                _state.update { it.copy(error = e.message ?: "Preset cannot run.") }
+            }
+    }
+
+    /** Runs the confirmed preset (exact command line already shown). */
+    fun confirmTermuxPreset() {
+        val preset = _state.value.termuxPendingPreset ?: return
+        val selection = _state.value.termuxPendingSelection
+        val workdir = TermuxIntegration.resolveWorkdir(
+            preset.workdirRule, _state.value.currentPath, selection,
+        )
+        _state.update {
+            it.copy(
+                termuxPendingPreset = null,
+                termuxPendingSelection = emptyList(),
+                termuxConfirmCommandLine = null,
+            )
+        }
+        TermuxIntegration.buildRunCommandRequest(preset, selection, workdir)
+            .onSuccess { request ->
+                onRunTermuxCommand?.invoke(request)
+                    ?: _state.update {
+                        it.copy(error = "Termux dispatcher is not attached (MainActivity).")
+                    }
+            }
+            .onFailure { e ->
+                _state.update { it.copy(error = e.message ?: "Preset cannot run.") }
+            }
+    }
+
+    /** Cancels a preset confirmation; nothing runs. */
+    fun cancelTermuxPreset() {
+        _state.update {
+            it.copy(
+                termuxPendingPreset = null,
+                termuxPendingSelection = emptyList(),
+                termuxConfirmCommandLine = null,
+            )
+        }
+    }
+
+    /**
+     * Share-to-Termux-home (spec §2.3): copies a local file into the
+     * public Downloads folder, which Termux reaches as
+     * `~/storage/shared/Download/<name>` (after `termux-setup-storage`).
+     * Whether Termux appears as an `ACTION_SEND` target is unverified
+     * (spec §6.7) — the share sheet is NOT the mechanism here. Local
+     * files only; directories and SAF entries are refused. Fail-closed
+     * on an existing destination file.
+     */
+    fun shareToTermuxHome(entry: FileEntry) {
+        if (entry.isDirectory || _state.value.source != BrowseSource.LOCAL) {
+            _state.update { it.copy(error = "Only local files can be shared to Termux home.") }
+            return
+        }
+        val sharedDir = File(DEFAULT_START_DIR, "Download")
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (!sharedDir.isDirectory) sharedDir.mkdirs()
+                copyEntry(File(entry.path), sharedDir)
+            }
+            when (result) {
+                FileOpResult.Success -> _state.update {
+                    it.copy(
+                        termuxNotice = "Shared to Termux home via " +
+                            TermuxIntegration.termuxSharedPath(
+                                TermuxIntegration.sharedStoragePathFor(entry.name),
+                            ) + " — in Termux, run termux-setup-storage first " +
+                            "if ~/storage is missing.",
+                    )
+                }
+                is FileOpResult.Failure -> _state.update { it.copy(error = result.reason) }
+            }
+        }
     }
 
     /**
